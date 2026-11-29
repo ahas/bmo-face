@@ -7,10 +7,12 @@ install = 1
 restart = "systemctl --user restart bmo-face.service"
 
 [[needs]]
+build = true
 program = "cargo"
 what = "Builds the server and the native displayer; the Rust toolchain from https://rustup.rs."
 
 [[needs]]
+build = true
 program = "bun"
 what = "Installs the packages and generates the screen and the console bundle at every release; the Bun runtime from https://bun.sh."
 

@@ -52,12 +52,13 @@ health = "~/.local/share/bmo-face/deploy/bin/bmo-face health"
 [deploy.console]
 reach = "bin/bmo-face console-reach"
 
-# The screen and the console bundle, built into the release where the server serves them from beside
-# the binary; the bundle after the screen, whose generation empties the output folder first.
-[[deploy.step]]
+# The screen and the console bundle: the screen's locked packages laid and both built on the building machine,
+# the bundle after the screen, whose generation empties the output folder first, then copied into the release,
+# where the server serves them from beside the binary.
+[[build.step]]
 id = "screen"
-phase = "before-flip"
-command = "cd client && bun run generate && bun run console"
+dir = "client"
+command = "bun install --frozen-lockfile && bun run generate && bun run console && release=\"$(git rev-parse --show-toplevel)/../deploy-releases/$(git rev-parse HEAD | cut -c1-12)/client\" && mkdir -p \"$release\" && rm -rf \"$release/.output\" && cp -r .output \"$release/\""
 
 # The tool entry placed with the tool host once the service answers: the release's binary, manifest and
 # schemas as one folder, registered as this service's own.
@@ -72,3 +73,8 @@ cp bin/bmo-face tool.toml expression.json expression-shown.json .tool/
 bmo pocket put .tool --placed --service bmo-face
 rm -rf .tool
 '''
+
+# The release a person's machine runs, packed as an artifact (bmo-testbed's docs/artifacts.md): the binaries, the
+# generated screen and the console bundle, and the tool entry's manifest and schemas the registration places.
+[artifact]
+keep = ["client/.output", "tool.toml", "expression.json", "expression-shown.json"]
