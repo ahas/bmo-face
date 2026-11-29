@@ -7,9 +7,12 @@ declaration, `testbed.toml`; nothing here deploys itself.
 
 - **The release:** the testbed builds the workspace's two binaries, `bmo-face` and
   `bmo-face-displayer`, into the release's `bin/`,
-  installs the root and the screen's Bun packages (the declaration's setup), and, before the flip,
-  generates the screen with `bun run generate` in `client/`, into `client/.output/public`, and then
-  builds the console bundle with `bun run console`, into `client/.output/console`. The server serves
+  and, in a build step on the building machine, installs the screen's locked Bun packages in `client/`,
+  generates the screen with `bun run generate`, into `client/.output/public`, then builds the console
+  bundle with `bun run console`, into `client/.output/console`, and copies `client/.output` into the
+  release. A release therefore runs no Bun and no Cargo where it is deployed, and the same release is
+  what an artifact packs (bmo-testbed's `docs/artifacts.md`): the binaries, `client/.output`, and the
+  tool entry's manifest and schemas. The server serves
   both from there, reading the bundle once as it starts: its own defaults are those two folders
   beside the release's `bin/` (`docs/face.md`, 「The server」 and 「The console screen」). The screen
   is generated in Korean, from the Korean pack this repository holds under `client/i18n/locales/`, and the
