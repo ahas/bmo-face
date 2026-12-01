@@ -26,15 +26,17 @@ name = "face.console"
 file = "env/face-console.token"
 
 # The server's settings file, env/face.env, which the server, its health and its console reach read: the port the
-# install chose for the server, the console's credential and the console the listener routes pass through to, on its loopback port under its base
-# path. The archive the editor's login reads is the address the
+# install chose for the server, the console's credential and the console the listener routes pass through to, at the
+# address the same install sets that console listening on (its `web.listen-host` input) under its base path. A
+# console whose reverse proxy stands on another host answers that address alone, so the loopback address reaches it
+# only where the input stands at its default. The archive the editor's login reads is the address the
 # data root's env/archive-url holds, read where this file names none.
 [[settings]]
 file = "env/face.env"
 text = """
 BMO_FACE_PORT={{port.face.server}}
 BMO_FACE_TOKEN={{token.face.console}}
-BMO_CONSOLE_URL=http://127.0.0.1:{{port.web.console}}/bmo
+BMO_CONSOLE_URL=http://{{input.web.listen-host}}:{{port.web.console}}/bmo
 """
 
 # The face's two proxy locations, written with the port the install chose (docs/deploy.md, 「The proxy」). The display
