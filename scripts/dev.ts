@@ -24,7 +24,7 @@ const env = {
   // A data root holding no env/face.env, so the live install's settings never reach the bench.
   BMO_DATA_DIR: devDataRoot,
   BMO_FACE_PORT: String(API_PORT),
-  BMO_DB_PATH: process.env.BMO_DB_PATH ?? join(homedir(), ".local/share/bmo/data/workbench/worker/bmo.db"),
+  BMO_DB_PATH: process.env.BMO_DB_PATH ?? join(homedir(), ".local/share/bmo/data/workbench/bmo/bmo.db"),
   BMO_CONSOLE_URL: process.env.BMO_CONSOLE_URL ?? "http://127.0.0.1:3211/bmo-dev",
   BMO_FACE_DEV_API: `http://127.0.0.1:${API_PORT}`,
   // The console bundle last built in the checkout; Cargo's binary stands under target/, not beside it.

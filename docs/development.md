@@ -20,7 +20,7 @@ the real BMO.
     against the copy (`BMO_FACE_DATA`). A change to the server is taken up by starting the bench
     again; the screen reloads on its own. It
     checks editor logins against the workbench copy of BMO's archive at
-    `~/.local/share/bmo/data/workbench/worker/bmo.db` unless `BMO_DB_PATH` names another, and it
+    `~/.local/share/bmo/data/workbench/bmo/bmo.db` unless `BMO_DB_PATH` names another, and it
     passes the display's listener routes to BMO's development console at
     `http://127.0.0.1:3211/bmo-dev` unless `BMO_CONSOLE_URL` names another. When the bench is started
     with `BMO_FACE_TOKEN`, it answers the console routes to that token with the console bundle
