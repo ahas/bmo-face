@@ -7,12 +7,8 @@ reached at the console's address; nothing of BMO's is imported.
 
 ## Rules
 
-- **`docs/` is canonical.** Read the document covering a change before changing code. A change that
-  would make it wrong or incomplete repairs it first, stating what is true now, and the code is then
-  written to match. `docs/face.md` states the display, the held clock and its drivers, the expression
-  document, the face's core and its interface, the native displayer, the editor and every route, the console screen among
-  them; `docs/expressions.md` the design the face is drawn from; `docs/deploy.md` states the release, the unit, the tool
-  entry and the native displayer's system unit.
+- **A document is optional.** Where one is written, it states concise structural facts and goals only, as
+  "feature A works through B"; an existing one that says far more may be cut down to that.
 - **Two base libraries, each for the console screen alone.** bmo-ui's release, the one bmo-chat's
   `shared-versions.toml` pins, is vendored under `client/vendor/` and named in the screen's manifest;
   the bundle is built on it, while the standalone screens do not extend it. bmo-chat's
@@ -41,7 +37,6 @@ reached at the console's address; nothing of BMO's is imported.
   SVG, the sound's decoding and the editor's handling. After a change under `core/`, `bun
   scripts/core.ts` builds `src/wasm/` again, which needs the `wasm32-unknown-unknown` target and the
   `wasm-bindgen` command at the version the core locks; the root's test fails until it is built.
-- **Documents state what is true now**: no change history, no quoted source and no file-and-line pins.
 
 ## Checks
 
