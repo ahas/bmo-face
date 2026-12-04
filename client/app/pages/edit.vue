@@ -93,6 +93,19 @@
           <USkeleton v-else class="edit-skeleton" role="status" :aria-label="t('face.edit.title')" />
         </div>
       </template>
+
+      <!-- The line between the canvas and the side panel is bmo-ui's shared splitter, laid over the canvas's own
+           border so the border is the one line; the component library sizes the canvas from the press it is handed. -->
+      <template #resize-handle="{ onMouseDown, onTouchStart, onDoubleClick }">
+        <SplitHandle
+          class="-ms-px max-lg:hidden"
+          :label="t('face.edit.aria.canvas_width')"
+          @mousedown="onMouseDown"
+          @touchstart="onTouchStart"
+          @dblclick="onDoubleClick"
+          @nudge="(by: number) => nudge(onMouseDown, by)"
+        />
+      </template>
     </UDashboardPanel>
 
     <UDashboardPanel id="side" class="hidden lg:flex">
@@ -165,6 +178,8 @@
 </template>
 
 <script setup lang="ts">
+import SplitHandle from "bmo-ui/app/components/SplitHandle.vue";
+
 import { ELEMENTS, faceFor, FACE_NAMES, FALLBACK_FACE, LIMITS, SIDES } from "#faces";
 
 import ChoiceSelect from "~/components/ChoiceSelect.vue";
@@ -482,6 +497,14 @@ function changeTuning(key: string, value: Tuning[string]): void {
 
 function changeRest(stage: RestStage, minutes: number): void {
   applyChange((document) => setRestMinutes(document, stage, minutes));
+}
+
+// An arrow press on the splitter moves it as a drag of that many pixels would, so the component library keeps
+// its own bounds and its stored width.
+function nudge(press: (event: MouseEvent) => void, by: number): void {
+  press(new MouseEvent("mousedown", { clientX: 0 }));
+  document.dispatchEvent(new MouseEvent("mousemove", { clientX: by }));
+  document.dispatchEvent(new MouseEvent("mouseup"));
 }
 
 useHead({ title: () => t("face.edit.title") });

@@ -42,6 +42,8 @@ face:
       left: 左
       right: 右
     anchor_n: "{n}番"
+    aria:
+      canvas_width: キャンバスの幅
     target:
       face: 表情
       element: 部位

@@ -716,6 +716,10 @@ drawings it stands between — which is where a hook would grow.
   document, dropping what was edited here.
 - **Changes not yet saved** are marked beside the save button, and the button is only pressable
   while there are some.
+- **The canvas and the side panel stand side by side on a wide screen,** from 1024px, parted by the
+  shared splitter (「The screens' shared style」): the canvas opens at 68% of the width and is dragged
+  between 50% and 80%, the width kept for the next visit, and a double press gives it
+  its opening width again. An arrow key moves the line 16px.
 - **On a phone** the canvas takes the screen and the numbers and the preview open from one button,
   in a drawer from the bottom.
 
@@ -1043,6 +1047,16 @@ is named, and the gaze socket's lines.
   screen, draws the layer's `ErrorScreen`, which the standalone screens import whole from the packed layer rather
   than copy, inside an app root of their own. Its words are the `common.*` keys the layer names, in the screens'
   packs, and its way to the start opens the face.
+- **A line that parts two regions is bmo-ui's `SplitHandle`** (bmo-ui's `docs/components.md`, 「Parting
+  two regions」), which every screen imports whole from the packed layer. Laid over the canvas's own
+  border, it is the one 1px line in the border colour between the canvas and the side panel, taking
+  the accent while it is dragged and no colour of its own under the pointer, with a grab room wider
+  than the line. The component library keeps the canvas's width and bounds and sizes it from the
+  press the handle hands it; the handle holds the pointer until the release, so the width follows the
+  pointer over the canvas and anywhere else and the drag ends wherever the button is let go, and an
+  arrow press is handed over as a drag of one step. While it is dragged no frame takes the pointer,
+  no text is selected and every place shows the resize cursor: the console's stylesheet states that
+  on the console screen, and the standalone screens' stylesheet states it as the layer does.
 - **A value is chosen from a list in one select,** bmo-ui's `ChoiceSelect` (bmo-ui's
   `docs/components.md`, 「Choosing a value」), and no screen draws the library's select, select menu
   or input menu bare. Every list the editor offers is one: the face, the element, the side and the

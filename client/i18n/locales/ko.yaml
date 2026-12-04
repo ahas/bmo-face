@@ -42,6 +42,8 @@ face:
       left: 왼쪽
       right: 오른쪽
     anchor_n: "{n}번"
+    aria:
+      canvas_width: 캔버스 너비
     target:
       face: 표정
       element: 부위

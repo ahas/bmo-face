@@ -42,6 +42,8 @@ face:
       left: Left
       right: Right
     anchor_n: "No. {n}"
+    aria:
+      canvas_width: Canvas width
     target:
       face: Expression
       element: Feature

@@ -1,6 +1,8 @@
 @import "tailwindcss";
 @import "@nuxt/ui";
 @source "../../../node_modules/bmo-ui/app/components/ErrorScreen.vue";
+@source "../../../node_modules/bmo-ui/app/components/SplitHandle.vue";
+@source "../../../node_modules/bmo-ui/app/domain/side-parts.ts";
 
 /* How wide reading and entry content stands before it stops growing. */
 :root {
@@ -179,4 +181,23 @@ button[aria-haspopup="listbox"]:focus-visible {
   --ui-info: var(--ui-color-info-800);
   --ui-warning: var(--ui-color-warning-800);
   --ui-error: var(--ui-color-error-800);
+}
+
+/* While the shared splitter is dragged, as bmo-ui's stylesheet states it for the screens that extend the layer
+   (bmo-ui's `docs/components.md`, "Parting two regions"): no frame takes the pointer, the page selects no text,
+   and every place shows the resize cursor of the line's travel. */
+:root:has(.split-handle[data-state="drag"]) iframe {
+  pointer-events: none;
+}
+
+:root:has(.split-handle[data-state="drag"]) body {
+  user-select: none;
+}
+
+:root:has(.split-handle[data-state="drag"][data-orientation="horizontal"]) * {
+  cursor: col-resize !important;
+}
+
+:root:has(.split-handle[data-state="drag"][data-orientation="vertical"]) * {
+  cursor: row-resize !important;
 }
