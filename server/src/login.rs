@@ -21,6 +21,8 @@ pub const SESSION_MS: u64 = 7 * 86_400_000;
 /// How long a run of failed logins from one address counts against it, and how many it may make.
 pub const ATTEMPT_WINDOW_MS: u64 = 300_000;
 pub const ATTEMPT_LIMIT: u32 = 20;
+/// What a session token opens with, so a secret-shape sweep finds it by its prefix alone; random hex follows it.
+pub const SESSION_TOKEN_PREFIX: &str = "sk-bmo-";
 
 #[derive(Debug, PartialEq)]
 pub enum LoginResult {
@@ -42,6 +44,14 @@ pub struct EditorLogin {
 
 fn hashed(token: &str) -> String {
   format!("{:x}", Sha256::digest(token.as_bytes()))
+}
+
+/// A session token made anew: the prefix, then 32 random bytes as hex.
+fn session_token() -> String {
+  let mut bytes = [0u8; 32];
+  rand::rng().fill_bytes(&mut bytes);
+  let random: String = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
+  format!("{SESSION_TOKEN_PREFIX}{random}")
 }
 
 /// The session token a `Cookie` header carries, if any.
@@ -152,9 +162,7 @@ impl EditorLogin {
       };
     }
 
-    let mut bytes = [0u8; 32];
-    rand::rng().fill_bytes(&mut bytes);
-    let token: String = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
+    let token = session_token();
     let _ = sqlx::query("DELETE FROM sessions WHERE expires < ?")
       .bind(at as i64)
       .execute(&self.db)
@@ -192,6 +200,19 @@ mod tests {
     assert_eq!(token_of(Some("bmo_face=")), None);
     assert_eq!(token_of(Some("not_bmo_face=x")), None);
     assert_eq!(token_of(None), None);
+  }
+
+  #[test]
+  fn a_session_token_opens_with_the_prefix_a_secret_sweep_finds() {
+    let token = session_token();
+    let random = token.strip_prefix("sk-bmo-").expect("the prefix");
+    assert_eq!(random.len(), 64);
+    assert!(random.bytes().all(|byte| byte.is_ascii_hexdigit()));
+    // The sk-key shape: `sk-` and twenty or more of [A-Za-z0-9_-].
+    let shaped = token.strip_prefix("sk-").expect("sk-");
+    assert!(shaped.len() >= 20);
+    assert!(shaped.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-'));
+    assert_ne!(session_token(), token);
   }
 
   #[test]

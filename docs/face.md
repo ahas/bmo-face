@@ -117,7 +117,9 @@ caller, the native displayer that draws it on a machine's own panel, and the ser
 - **The editor signs in with a BMO web account too,** checked here against BMO's `web_users`, which
   is opened read-only for that and nothing else. What follows the check is this server's own: a
   session in its own database, the `bmo_face` cookie on `/bmo-face` for seven days, and at most
-  twenty failed logins from one address in five minutes.
+  twenty failed logins from one address in five minutes. The session token is `sk-bmo-` followed by
+  random hex, so a secret-shape sweep finds it by its prefix; the database keeps only its hash. A
+  session opened before with a bare token keeps working until it ends, so no rotation is needed.
 - **The display itself needs no editor session:** the expression document is read openly, since it
   is drawings and nothing else.
 - **The console screen signs in nowhere here.** Whoever the console lets onto it edits; the face
@@ -1192,6 +1194,11 @@ is named, and the gaze socket's lines.
   It is the one token the face itself checks: the display's sign-in is BMO's, carried through to it,
   the editor signs in by its own session and the tool entry runs as a binary, so the face holds no
   token of its own, and the console routes refuse every credential but the console's.
+- **The console's credential is the installer's token `face.console`,** `env/face-console.token`
+  under the data root: `sk-bmo-` followed by random hex, so a secret-shape sweep finds it by its
+  prefix. One made before as bare hex keeps working, since the check compares the whole value. It
+  is rotated to the new form by `bmo install --rotate face.console`, which makes it anew, carries it
+  into `env/face.env` and the console's settings and restarts the services reading it.
 - **Built as the server starts.** With the credential set, the server builds the console face from
   the bundle's folder once, as it starts. A folder holding no module is no bundle built: the
   manifest is a 404, so a console leaves the face out rather than load a screen that is not there.
