@@ -25,6 +25,7 @@ use hyper::body::Frame;
 use hyper::body::Incoming;
 use hyper_util::rt::TokioIo;
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 use sqlx::sqlite::{SqliteConnectOptions, SqliteConnection};
 use sqlx::{Connection, Executor};
 use tokio::net::{TcpListener, TcpStream};
@@ -133,7 +134,7 @@ struct Face {
   console: Log,
   console_url: String,
   /// The console's credential the server is started with; none for a server given no token.
-  token: Option<&'static str>,
+  token: Option<String>,
   /// The stop's deadline in milliseconds the server is started with; none for its own.
   drain_ms: Option<&'static str>,
   /// Whether the server's output is a pipe read up to the port it names and then closed, as a caller
@@ -196,7 +197,7 @@ impl Face {
       port: 0,
       console: log,
       console_url,
-      token: Some(TOKEN),
+      token: Some(TOKEN.to_owned()),
       drain_ms: None,
       output_unread: false,
       _absent: absent,
@@ -273,7 +274,7 @@ impl Face {
   fn spawn(&mut self) {
     let log = std::fs::File::create(self.root().join("server.log")).unwrap();
     let mut command = command();
-    match self.token {
+    match &self.token {
       Some(token) => command.env("BMO_FACE_TOKEN", token),
       None => command.env_remove("BMO_FACE_TOKEN"),
     };
@@ -676,6 +677,36 @@ async fn the_editor_logs_in_against_bmos_accounts_with_a_session_of_this_servers
 }
 
 #[tokio::test]
+async fn a_session_made_before_the_prefix_still_opens_the_editor() {
+  let face = Face::new(None, true).await;
+  // A bare token as sessions were minted before `sk-bmo-`, stored by its hash as the server stores one.
+  let bare = "ab".repeat(32);
+  let options = SqliteConnectOptions::new()
+    .filename(face.root().join("data/face.db"))
+    .create_if_missing(true);
+  let mut sessions = SqliteConnection::connect_with(&options).await.unwrap();
+  sessions
+    .execute("CREATE TABLE sessions (token TEXT PRIMARY KEY, name TEXT NOT NULL, expires INTEGER NOT NULL)")
+    .await
+    .unwrap();
+  sqlx::query("INSERT INTO sessions VALUES (?, 'owner', ?)")
+    .bind(format!("{:x}", Sha256::digest(bare.as_bytes())))
+    .bind(i64::MAX)
+    .execute(&mut sessions)
+    .await
+    .unwrap();
+  sessions.close().await.unwrap();
+  let face = face.start().await;
+
+  let cookie = format!("bmo_face={bare}");
+  let (status, _, body) = face.call("GET", "/bmo-face/api/me", &[("cookie", &cookie)], "").await;
+  assert_eq!(
+    (status, serde_json::from_str::<Value>(&body).unwrap()),
+    (200, json!({ "name": "owner" }))
+  );
+}
+
+#[tokio::test]
 async fn an_address_that_keeps_failing_to_log_in_is_held_off() {
   let face = Face::new(None, true).await.start().await;
   let mut last = 0;
@@ -842,6 +873,20 @@ async fn the_screens_call_needs_the_credential_and_the_administrators_role() {
     .call("GET", path, &[("authorization", BEARER), ("owner-role", "administrator")], "")
     .await;
   assert_eq!((status, serde_json::from_str::<Value>(&body).unwrap()), (200, default_document()));
+}
+
+#[tokio::test]
+async fn the_console_credential_is_taken_bare_or_with_the_sk_bmo_prefix() {
+  // The installer's face.console as written before the prefix, and as it writes it now.
+  let bare = "ab".repeat(32);
+  for token in [bare.clone(), format!("sk-bmo-{bare}")] {
+    let mut face = Face::new(None, true).await;
+    face.token = Some(token.clone());
+    let face = face.start().await;
+    let bearer = format!("Bearer {token}");
+    let headers = [("authorization", bearer.as_str()), ("owner-role", "administrator")];
+    assert_eq!(face.call("GET", "/bmo-face/console/faces", &headers, "").await.0, 200, "{token}");
+  }
 }
 
 #[tokio::test]
