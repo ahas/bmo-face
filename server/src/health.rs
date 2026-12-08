@@ -12,8 +12,8 @@ use crate::handler::PREFIX;
 use crate::settings::Settings;
 
 /// The server's loopback address under its base path, at the port the settings name.
-pub fn address(settings: &Settings) -> String {
-  format!("http://127.0.0.1:{}{PREFIX}", settings.port())
+pub fn address(settings: &Settings) -> Result<String, String> {
+  Ok(format!("http://127.0.0.1:{}{PREFIX}", settings.port()?))
 }
 
 /// Asks the server at `address` for its document and its generated screen; ready only where the
@@ -61,5 +61,5 @@ pub fn console_reach(settings: &Settings) -> Result<String, String> {
   let mut stand_in = [0u8; 24];
   rand::rng().fill_bytes(&mut stand_in);
   let token: String = stand_in.iter().map(|byte| format!("{byte:02x}")).collect();
-  Ok(json!({ "address": address(settings), "consoleToken": console_token, "token": token }).to_string())
+  Ok(json!({ "address": address(settings)?, "consoleToken": console_token, "token": token }).to_string())
 }

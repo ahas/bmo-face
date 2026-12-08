@@ -27,6 +27,9 @@ pub const PREFIX: &str = "/bmo-face";
 /// The most of a request body the server reads.
 pub const BODY_LIMIT: usize = 2_000_000;
 
+/// How often an open display's stream of saves says it is still there, where no setting shortens it.
+pub const KEEP: Duration = Duration::from_secs(5);
+
 pub struct Face {
   pub store: FaceStore,
   pub login: EditorLogin,
@@ -154,12 +157,9 @@ async fn screen(face: &Face, route: &str, head: bool) -> Response {
 // the server is not stopping.
 fn saves(face: &Arc<Face>) -> Response {
   let heard = face.store.subscribe();
-  let first = face
-    .store
-    .read()
-    .ok()
-    .and_then(|document| document.get("savedAt").cloned())
-    .unwrap_or(json!(0));
+  let Some(first) = face.store.read().ok().and_then(|document| document.get("savedAt").cloned()) else {
+    return error(StatusCode::INTERNAL_SERVER_ERROR, "The stored expression document names no version.");
+  };
   let opening = format!("event: faces\ndata: {}\n\n", json!({ "savedAt": first }));
   let mut keep = tokio::time::interval_at(tokio::time::Instant::now() + face.keep, face.keep);
   keep.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
@@ -278,9 +278,10 @@ async fn answer(
   let (parts, body) = request.into_parts();
   // The path as a browser reads it, dot segments and their encoded forms walked, as the screen's own
   // links are resolved.
-  let read =
-    url::Url::parse(&format!("http://localhost{}", parts.uri.path())).map(|url| url.path().to_owned());
-  let path = read.as_deref().unwrap_or(parts.uri.path());
+  let Ok(read) = url::Url::parse(&format!("http://localhost{}", parts.uri.path())) else {
+    return error(StatusCode::BAD_REQUEST, "The path does not read.");
+  };
+  let path = read.path();
   if path != PREFIX && !path.starts_with(&format!("{PREFIX}/")) {
     return not_found();
   }

@@ -20,7 +20,7 @@ impl Settings {
   /// The settings of this process: its environment, and the file under the data root where it stands.
   pub fn load() -> Result<Self, String> {
     let environment: HashMap<String, String> = std::env::vars().collect();
-    let file = environment_file(&environment);
+    let file = environment_file(&environment)?;
     Self::from_parts(environment, &file)
   }
 
@@ -50,26 +50,36 @@ impl Settings {
       .cloned()
   }
 
-  /// The port the server listens on: `BMO_FACE_PORT`, else [`PORT`].
-  pub fn port(&self) -> u16 {
-    self.named("BMO_FACE_PORT").and_then(|port| port.parse().ok()).unwrap_or(PORT)
+  /// The port the server listens on: `BMO_FACE_PORT`, else [`PORT`]; a value that is no port is refused.
+  pub fn port(&self) -> Result<u16, String> {
+    match self.named("BMO_FACE_PORT") {
+      Some(port) => port.parse().map_err(|_| format!("BMO_FACE_PORT is not a port: {port}")),
+      None => Ok(PORT),
+    }
   }
 
-  /// The home folder the defaults stand under.
-  pub fn home(&self) -> PathBuf {
-    PathBuf::from(self.environment.get("HOME").map_or("/", String::as_str))
+  /// The home folder the defaults stand under, refused where `HOME` is not set.
+  pub fn home(&self) -> Result<PathBuf, String> {
+    home_of(&self.environment)
   }
 }
 
-/// The install-written environment file: `env/face.env` under the data root `BMO_DATA_DIR` names, else
-/// under `~/.local/share/bmo/data`.
-fn environment_file(environment: &HashMap<String, String>) -> PathBuf {
-  let data_root = environment
-    .get("BMO_DATA_DIR")
-    .filter(|named| !named.is_empty())
+fn home_of(environment: &HashMap<String, String>) -> Result<PathBuf, String> {
+  environment
+    .get("HOME")
+    .filter(|home| !home.is_empty())
     .map(PathBuf::from)
-    .unwrap_or_else(|| {
-      PathBuf::from(environment.get("HOME").map_or("/", String::as_str)).join(".local/share/bmo/data")
-    });
-  data_root.join("env/face.env")
+    .ok_or_else(|| "HOME is not set".to_owned())
+}
+
+/// The install-written environment file: `env/face.env` under the data root `BMO_DATA_DIR` names, else
+/// under `~/.local/share/bmo/data`; refused where neither `BMO_DATA_DIR` nor `HOME` is set.
+fn environment_file(environment: &HashMap<String, String>) -> Result<PathBuf, String> {
+  let data_root = match environment.get("BMO_DATA_DIR").filter(|named| !named.is_empty()) {
+    Some(named) => PathBuf::from(named),
+    None => home_of(environment)
+      .map_err(|_| "neither BMO_DATA_DIR nor HOME is set".to_owned())?
+      .join(".local/share/bmo/data"),
+  };
+  Ok(data_root.join("env/face.env"))
 }

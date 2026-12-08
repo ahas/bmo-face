@@ -34,7 +34,11 @@ impl Console {
   /// here, so the server does not start on it.
   pub fn new(dir: &Path, token: Option<String>) -> Result<Console, ConsoleFaceError> {
     let declared: Value = serde_json::from_str(DECLARATION).expect("console-manifest.json is JSON");
-    let api_prefix = declared["apiPrefix"].as_str().unwrap_or("/").trim_end_matches('/').to_owned();
+    let api_prefix = declared["apiPrefix"]
+      .as_str()
+      .expect("console-manifest.json names its apiPrefix")
+      .trim_end_matches('/')
+      .to_owned();
     let token = token.filter(|token| !token.is_empty());
     let face = match &token {
       Some(token) if dir.join(MODULE_FILE).is_file() => {

@@ -21,7 +21,6 @@ pub enum Preparation {
   Default,
   Upgraded,
   Kept,
-  Broken { reason: String, moved_to: PathBuf },
 }
 
 #[derive(Debug, PartialEq)]
@@ -66,41 +65,46 @@ impl FaceStore {
   }
 
   /// Makes the stored document one the check passes, before anything is served: the default where
-  /// there is none or none was ever saved, an older form carried into this one with its version
-  /// unchanged, and a document the check still refuses moved aside, never deleted, for the default.
-  pub fn prepare(&self) -> std::io::Result<Preparation> {
-    let Ok(stored) = std::fs::read_to_string(&self.path) else {
-      self.put(default_document())?;
-      return Ok(Preparation::Created);
+  /// there is none or none was ever saved, and an older form carried into this one with its version
+  /// unchanged. A document that does not read, or that the check still refuses, is left as it stands and
+  /// refused, naming the file and why.
+  pub fn prepare(&self) -> Result<Preparation, String> {
+    let refused = |why: &str| format!("{} {why}; it is left as it stands", self.path.display());
+    let stored = match std::fs::read_to_string(&self.path) {
+      Ok(stored) => stored,
+      Err(fault) if fault.kind() == std::io::ErrorKind::NotFound => {
+        self.put(default_document()).map_err(|fault| self.unwritten(&fault))?;
+        return Ok(Preparation::Created);
+      }
+      Err(fault) => return Err(refused(&format!("does not read ({fault})"))),
     };
-    let Ok(parsed) = serde_json::from_str::<Value>(&stored) else {
-      return self.set_aside("it is not JSON");
-    };
+    let parsed =
+      serde_json::from_str::<Value>(&stored).map_err(|fault| refused(&format!("is not JSON ({fault})")))?;
     let saved_at = parsed
       .get("savedAt")
       .and_then(Value::as_f64)
-      .filter(|at| at.fract() == 0.0 && *at >= 0.0);
-    let Some(saved_at) = saved_at else {
-      return self.set_aside("it names no version");
-    };
+      .filter(|at| at.fract() == 0.0 && *at >= 0.0)
+      .ok_or_else(|| refused("names no version"))?;
 
     if saved_at == 0.0 {
       if !same(&parsed, default_document()) {
-        self.put(default_document())?;
+        self.put(default_document()).map_err(|fault| self.unwritten(&fault))?;
       }
       return Ok(Preparation::Default);
     }
 
-    let mut document = match checked(&migrate(&parsed)) {
-      Ok(checked) => checked,
-      Err(refusal) => return self.set_aside(&refusal.describe()),
-    };
+    let mut document = checked(&migrate(&parsed))
+      .map_err(|refusal| refused(&format!("is refused by the check ({})", refusal.describe())))?;
     document["savedAt"] = number(saved_at);
     if same(&parsed, &document) {
       return Ok(Preparation::Kept);
     }
-    self.put(&document)?;
+    self.put(&document).map_err(|fault| self.unwritten(&fault))?;
     Ok(Preparation::Upgraded)
+  }
+
+  fn unwritten(&self, fault: &std::io::Error) -> String {
+    format!("{} could not be written: {fault}", self.path.display())
   }
 
   /// The document as saved. Nothing a reader does writes it.
@@ -114,7 +118,7 @@ impl FaceStore {
   pub fn save(&self, sent: &Value, based_on: &Value) -> Result<Saved, String> {
     let _one = self.saving.lock().unwrap();
     let current = self.read()?;
-    let standing = current["savedAt"].as_f64().unwrap_or(0.0);
+    let standing = current["savedAt"].as_f64().ok_or("the stored document names no version")?;
     if based_on.as_f64() != Some(standing) {
       return Ok(Saved::Conflict(current));
     }
@@ -133,16 +137,6 @@ impl FaceStore {
   /// Hears the version of every save from now on.
   pub fn subscribe(&self) -> broadcast::Receiver<u64> {
     self.saves.subscribe()
-  }
-
-  fn set_aside(&self, reason: &str) -> std::io::Result<Preparation> {
-    let moved_to = PathBuf::from(format!("{}.broken-{}", self.path.display(), (self.now)()));
-    std::fs::rename(&self.path, &moved_to)?;
-    self.put(default_document())?;
-    Ok(Preparation::Broken {
-      reason: reason.to_owned(),
-      moved_to,
-    })
   }
 
   // Written beside and moved into place, so a reader never meets half a document.
@@ -192,19 +186,15 @@ mod tests {
   }
 
   #[test]
-  fn a_saved_document_the_check_still_refuses_is_moved_aside_for_the_default() {
+  fn a_saved_document_the_check_still_refuses_is_refused_and_left_as_it_stands() {
     let mut refused = default_document().clone();
     refused["savedAt"] = json!(3);
     refused["talk"] = json!([]);
-    let (dir, store) = store(Some(&refused.to_string()));
-    assert_eq!(
-      store.prepare().unwrap(),
-      Preparation::Broken {
-        reason: "anchors".into(),
-        moved_to: dir.path().join(format!("{FACES_FILE}.broken-42"))
-      }
-    );
-    assert!(same(&stored(&dir), default_document()));
+    let text = refused.to_string();
+    let (dir, store) = store(Some(&text));
+    let said = store.prepare().unwrap_err();
+    assert!(said.contains(FACES_FILE) && said.contains("anchors"), "{said}");
+    assert_eq!(std::fs::read_to_string(dir.path().join(FACES_FILE)).unwrap(), text);
   }
 
   #[test]
@@ -237,26 +227,17 @@ mod tests {
   }
 
   #[test]
-  fn a_file_that_is_not_json_or_names_no_version_is_moved_aside_never_deleted() {
-    for (stored, reason) in
-      [("{ half a docu", "it is not JSON"), (r#"{"savedAt":-1}"#, "it names no version")]
-    {
+  fn a_file_that_is_not_json_or_names_no_version_is_refused_and_left_as_it_stands() {
+    for (stored, reason) in [("{ half a docu", "is not JSON"), (r#"{"savedAt":-1}"#, "names no version")] {
       let (dir, store) = store(Some(stored));
-      let moved_to = dir.path().join(format!("{FACES_FILE}.broken-42"));
-      assert_eq!(
-        store.prepare().unwrap(),
-        Preparation::Broken {
-          reason: reason.into(),
-          moved_to: moved_to.clone()
-        }
-      );
-      assert_eq!(std::fs::read_to_string(moved_to).unwrap(), stored);
-      let mut names: Vec<String> = std::fs::read_dir(dir.path())
+      let said = store.prepare().unwrap_err();
+      assert!(said.contains(FACES_FILE) && said.contains(reason), "{said}");
+      let names: Vec<String> = std::fs::read_dir(dir.path())
         .unwrap()
         .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
         .collect();
-      names.sort();
-      assert_eq!(names, [FACES_FILE.to_owned(), format!("{FACES_FILE}.broken-42")]);
+      assert_eq!(names, [FACES_FILE.to_owned()]);
+      assert_eq!(std::fs::read_to_string(dir.path().join(FACES_FILE)).unwrap(), stored);
     }
   }
 

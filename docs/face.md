@@ -72,7 +72,8 @@ caller, the native displayer that draws it on a machine's own panel, and the ser
   - A refusal comes back with BMO's status and this server's own one-line answer, never BMO's body,
     which names addresses inside this machine.
   - Where BMO's console is comes from `BMO_CONSOLE_URL` — the live console's address with its base
-    path, or the development console's on the bench.
+    path, or the development console's on the bench. It has no default: a server without it does not
+    start, and says so.
   - A BMO that does not answer is a 502 to the display, which tries again on its own.
 
 ## The expression entry
@@ -549,9 +550,8 @@ drawings it stands between — which is where a hook would grow.
       `cheek` and every other part `ink`; a handle whose end falls outside the screen is shortened along
       itself to the screen's edge.
     - This carrying is the one place anything reads an older form's group names.
-  - a document the check still refuses is moved aside, beside it, as `faces.json.broken-` and the
-    time in milliseconds — never deleted — and the default is written in its place. The server says
-    so on its error output.
+  - a document that does not read, is not JSON, names no version or that the check still refuses is
+    left as it stands, and the server does not start: it names the file and why on its error output.
   - whatever preparing writes, the server says on its output which of these it was; a document
     left as it stood is not mentioned.
 - **Every open display hears a save** on a small stream of this server's own,
@@ -1102,11 +1102,12 @@ is named, and the gaze socket's lines.
   those calls, and its credential guards them in place of the origin.
 - **The data root** is the one `BMO_FACE_DATA` names: the expression document and the session
   database. The unit names `~/.local/share/bmo/data/face/`, under the data root this machine shares
-  with BMO's other units; a process without the variable uses `~/.local/share/bmo-face/`. It is live
+  with BMO's other units; a process without the variable uses `~/.local/share/bmo-face/`, and one
+  with neither it nor `HOME` does not start. It is live
   data: never committed, never written by a test, and never opened by development work, which uses a
   copy (`docs/development.md`).
 - **Its settings are its environment over its settings file,** `env/face.env` under the data root
-  `BMO_DATA_DIR` names, else under `~/.local/share/bmo/data`: a dotenv file of `KEY=VALUE` lines the
+  `BMO_DATA_DIR` names, else under `~/.local/share/bmo/data` (neither it nor `HOME` set stops the binary): a dotenv file of `KEY=VALUE` lines the
   install writes, read by a dotenv reader where it stands, none where it does not, and a file that does
   not read stops the binary with a sentence. A variable set in the environment stands over the file's
   line, an empty one as none.
@@ -1120,10 +1121,13 @@ is named, and the gaze socket's lines.
   generated screen, `client/.output/public` beside the binary's project by default),
   `BMO_FACE_CONSOLE` (the built console bundle, `client/.output/console` beside it by default),
   `BMO_FACE_TOKEN` (the console's credential), BMO's archive for the editor's login and
-  `BMO_CONSOLE_URL`. The archive is the address `BMO_ARCHIVE_URL` names,
+  `BMO_CONSOLE_URL`, which has no default. The archive is the address `BMO_ARCHIVE_URL` names,
   else the file `BMO_DB_PATH` names, else the address the data root's `env/archive-url` holds, else
-  its `bmo.db`. `BMO_FACE_KEEP_MS` shortens the keep frame's beat, for a test that cannot spend
-  seconds on it. A port of 0 is one the system chooses, named in the line the service prints as it
+  its `bmo.db`; an `env/archive-url` that stands but does not read stops the start. `BMO_FACE_KEEP_MS`
+  shortens the keep frame's beat, for a test that cannot spend seconds on it. A setting that is missing
+  without a default, or whose value does not read — a port, a count of milliseconds, a beat of nought —
+  stops the start with a sentence naming it; where the generated screen or the console bundle is not
+  named and the binary's own path does not read, the start stops naming the setting to set. A port of 0 is one the system chooses, named in the line the service prints as it
   starts listening; its contract test starts it so, and reads the port from that line.
 - **A stop drains it.** On SIGTERM or an interrupt the server says on its output that it is stopping
   and takes no new connection; a connection with no call in hand is closed. Every open stream ends

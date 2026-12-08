@@ -5,14 +5,14 @@
 //! `console-reach`, it answers the deployment's question from the same settings and serves nothing.
 
 use std::net::SocketAddr;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use bmo_face::accounts::{Accounts, archive_place};
 use bmo_face::console::Console;
-use bmo_face::handler::{Face, PREFIX, router};
+use bmo_face::handler::{Face, KEEP, PREFIX, router};
 use bmo_face::health;
 use bmo_face::login::EditorLogin;
 use bmo_face::settings::Settings;
@@ -21,17 +21,34 @@ use bmo_face::store::{FaceStore, Preparation};
 use tokio::net::TcpListener;
 
 fn now() -> u64 {
-  SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |since| since.as_millis() as u64)
+  SystemTime::now()
+    .duration_since(UNIX_EPOCH)
+    .expect("the system clock stands after 1970")
+    .as_millis() as u64
 }
 
 // A folder the screen's build writes beside the binary's project: `<project>/bin/bmo-face` serves
-// `<project>/client/.output/public` and `<project>/client/.output/console`.
-fn own_output(folder: &str) -> PathBuf {
-  let output = PathBuf::from("client/.output").join(folder);
-  std::env::current_exe()
-    .ok()
-    .and_then(|exe| Some(exe.parent()?.parent()?.join(&output)))
-    .unwrap_or(output)
+// `<project>/client/.output/public` and `<project>/client/.output/console`. Refused where the binary's
+// own path does not read or stands in no project, so the setting `variable` must name the folder.
+fn own_output(folder: &str, variable: &str) -> Result<PathBuf, String> {
+  let exe = std::env::current_exe()
+    .map_err(|why| format!("{variable} is not set and the binary's own path does not read: {why}"))?;
+  let project = exe.parent().and_then(Path::parent).ok_or_else(|| {
+    format!("{variable} is not set and the binary at {} stands in no project", exe.display())
+  })?;
+  Ok(project.join("client/.output").join(folder))
+}
+
+// A count of milliseconds the setting `variable` names, else `unset`; a value that is no such count is
+// refused.
+fn milliseconds(named: Option<String>, variable: &str, unset: Duration) -> Result<Duration, String> {
+  match named {
+    Some(ms) => ms
+      .parse()
+      .map(Duration::from_millis)
+      .map_err(|_| format!("{variable} is not a count of milliseconds: {ms}")),
+    None => Ok(unset),
+  }
 }
 
 fn main() -> ExitCode {
@@ -51,8 +68,16 @@ fn main() -> ExitCode {
   // The deployment's three questions, each answered from the settings the server reads.
   match command.as_deref() {
     Some("address") => {
-      println!("{}", health::address(&settings));
-      return ExitCode::SUCCESS;
+      return match health::address(&settings) {
+        Ok(address) => {
+          println!("{address}");
+          ExitCode::SUCCESS
+        }
+        Err(why) => {
+          eprintln!("bmo-face: {why}");
+          ExitCode::FAILURE
+        }
+      };
     }
     Some("console-reach") => {
       return match health::console_reach(&settings) {
@@ -82,7 +107,13 @@ fn main() -> ExitCode {
 }
 
 async fn ready(settings: &Settings) -> ExitCode {
-  let address = health::address(settings);
+  let address = match health::address(settings) {
+    Ok(address) => address,
+    Err(why) => {
+      eprintln!("bmo-face: {why}");
+      return ExitCode::FAILURE;
+    }
+  };
   match health::ready(&address).await {
     Ok(()) => {
       println!("bmo-face: ready at {address}/");
@@ -96,31 +127,84 @@ async fn ready(settings: &Settings) -> ExitCode {
 }
 
 async fn serve(settings: Settings) -> ExitCode {
+  match configured(&settings) {
+    Ok(served) => run(served).await,
+    Err(why) => {
+      eprintln!("bmo-face: {why}");
+      ExitCode::FAILURE
+    }
+  }
+}
+
+/// What the server is set to serve, read whole before anything is opened.
+struct Served {
+  root: PathBuf,
+  port: u16,
+  static_dir: PathBuf,
+  console_dir: PathBuf,
+  token: Option<String>,
+  console_url: String,
+  keep: Duration,
+  deadline: Duration,
+  place: String,
+}
+
+/// The settings the server starts on; one that is missing or does not read stops the start, named.
+fn configured(settings: &Settings) -> Result<Served, String> {
   let named = |variable: &str| settings.named(variable);
-  let home = settings.home();
-  let root = named("BMO_FACE_DATA")
-    .map(PathBuf::from)
-    .unwrap_or_else(|| home.join(".local/share/bmo-face"));
-  let port = settings.port();
-  let static_dir = named("BMO_FACE_STATIC").map(PathBuf::from).unwrap_or_else(|| own_output("public"));
-  let console_dir = named("BMO_FACE_CONSOLE").map(PathBuf::from).unwrap_or_else(|| own_output("console"));
-  let console = match Console::new(&console_dir, named("BMO_FACE_TOKEN")) {
+  let root = match named("BMO_FACE_DATA") {
+    Some(root) => PathBuf::from(root),
+    None => settings
+      .home()
+      .map_err(|why| format!("BMO_FACE_DATA is not set and {why}"))?
+      .join(".local/share/bmo-face"),
+  };
+  let static_dir = match named("BMO_FACE_STATIC") {
+    Some(dir) => PathBuf::from(dir),
+    None => own_output("public", "BMO_FACE_STATIC")?,
+  };
+  let console_dir = match named("BMO_FACE_CONSOLE") {
+    Some(dir) => PathBuf::from(dir),
+    None => own_output("console", "BMO_FACE_CONSOLE")?,
+  };
+  let keep = milliseconds(named("BMO_FACE_KEEP_MS"), "BMO_FACE_KEEP_MS", KEEP)?;
+  if keep.is_zero() {
+    return Err("BMO_FACE_KEEP_MS is nought: the keep frame needs a beat".to_owned());
+  }
+  Ok(Served {
+    root,
+    port: settings.port()?,
+    static_dir,
+    console_dir,
+    token: named("BMO_FACE_TOKEN"),
+    console_url: named("BMO_CONSOLE_URL")
+      .ok_or("BMO_CONSOLE_URL is not set: the console the listener routes pass through to")?,
+    keep,
+    deadline: milliseconds(named("BMO_FACE_DRAIN_MS"), "BMO_FACE_DRAIN_MS", DRAIN)?,
+    place: archive_place(named, || settings.home())
+      .map_err(|why| format!("BMO's archive cannot be found: {why}"))?,
+  })
+}
+
+async fn run(served: Served) -> ExitCode {
+  let Served {
+    root,
+    port,
+    static_dir,
+    console_dir,
+    token,
+    console_url,
+    keep,
+    deadline,
+    place,
+  } = served;
+  let console = match Console::new(&console_dir, token) {
     Ok(console) => console,
     Err(fault) => {
       eprintln!("bmo-face: the console face could not be built from {}: {fault}", console_dir.display());
       return ExitCode::FAILURE;
     }
   };
-  let console_url = named("BMO_CONSOLE_URL").unwrap_or_else(|| "http://127.0.0.1:3210/bmo".to_owned());
-  let keep = Duration::from_millis(
-    named("BMO_FACE_KEEP_MS")
-      .and_then(|ms| ms.parse().ok())
-      .filter(|ms| *ms > 0)
-      .unwrap_or(5_000),
-  );
-  let deadline = named("BMO_FACE_DRAIN_MS")
-    .and_then(|ms| ms.parse().ok())
-    .map_or(DRAIN, Duration::from_millis);
 
   if let Err(fault) = std::fs::create_dir_all(&root) {
     eprintln!("bmo-face: {} could not be made: {fault}", root.display());
@@ -132,10 +216,6 @@ async fn serve(settings: Settings) -> ExitCode {
   let store = FaceStore::new(root.clone(), now);
   match store.prepare() {
     Ok(Preparation::Kept) => {}
-    Ok(Preparation::Broken { reason, moved_to }) => eprintln!(
-      "bmo-face: the stored expression document was refused ({reason}); it stands at {} and the default was written in its place",
-      moved_to.display()
-    ),
     Ok(Preparation::Created) => println!("bmo-face: expression document missing; the default was written"),
     Ok(Preparation::Default) => {
       println!(
@@ -151,7 +231,6 @@ async fn serve(settings: Settings) -> ExitCode {
     }
   }
 
-  let place = archive_place(named, &home);
   let accounts = match Accounts::at(&place) {
     Ok(accounts) => accounts,
     Err(fault) => {
@@ -179,7 +258,13 @@ async fn serve(settings: Settings) -> ExitCode {
   let stop = face.stop.clone();
   tokio::spawn(stop.clone().on_signal());
   // A port of 0 is one the system chooses, named here as the server starts answering.
-  let port = listener.local_addr().map_or(port, |at| at.port());
+  let port = match listener.local_addr() {
+    Ok(at) => at.port(),
+    Err(fault) => {
+      eprintln!("bmo-face: the address listened on does not read: {fault}");
+      return ExitCode::FAILURE;
+    }
+  };
   println!("BMO face: http://127.0.0.1:{port}{PREFIX}/ (BMO at {console_url})");
   let app = router(face).into_make_service_with_connect_info::<SocketAddr>();
   match drain(listener, app, stop, deadline).await {

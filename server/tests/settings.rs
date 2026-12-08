@@ -52,6 +52,15 @@ fn the_address_is_the_port_the_settings_file_names_under_the_environment() {
 }
 
 #[test]
+fn a_port_that_does_not_read_stops_the_binary_naming_it() {
+  let data = data_root("BMO_FACE_PORT=a-port\n");
+  let ran = run("address", data.path(), &[]);
+
+  assert_eq!(ran.status.code(), Some(1));
+  assert_eq!(said(&ran), "bmo-face: BMO_FACE_PORT is not a port: a-port\n");
+}
+
+#[test]
 fn a_settings_file_that_does_not_read_stops_the_binary() {
   let data = data_root("BMO_FACE_PORT='4321\n");
   let ran = run("address", data.path(), &[]);

@@ -66,7 +66,9 @@ enum Event {
 fn epoch_ms() -> f64 {
   SystemTime::now()
     .duration_since(UNIX_EPOCH)
-    .map_or(0.0, |since| since.as_secs_f64() * 1_000.0)
+    .expect("the system clock stands after 1970")
+    .as_secs_f64()
+    * 1_000.0
 }
 
 /// Whether the deploy link the program was started through now leads to another executable.
@@ -296,7 +298,10 @@ pub async fn display(
     });
   }
 
-  let seed = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |since| since.as_nanos() as u64);
+  let seed = SystemTime::now()
+    .duration_since(UNIX_EPOCH)
+    .expect("the system clock stands after 1970")
+    .as_nanos() as u64;
   let mut face = Face::new(seed, Instant::now());
   let mut shown = Shown {
     card: None,

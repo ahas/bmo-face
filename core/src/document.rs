@@ -444,7 +444,8 @@ impl Colors {
       .paints
       .iter()
       .find(|(own, _)| *own == paint)
-      .map_or("#000000", |(_, colour)| colour.as_str())
+      .map(|(_, colour)| colour.as_str())
+      .expect("a checked document holds every paint's colour")
   }
 
   pub fn to_json(&self) -> Value {

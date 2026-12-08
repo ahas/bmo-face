@@ -819,17 +819,20 @@ async fn a_stored_document_is_made_right_before_the_server_answers() {
   assert_eq!(document["faces"]["laughing"], default_document()["faces"]["laughing"]);
   drop(face);
 
-  // A file that is not JSON is moved aside, never deleted, and the default written in its place.
-  let face = Face::new(Some("{ half a docu"), true).await.start().await;
-  assert_eq!(face.document().await, default_document());
-  let aside: Vec<PathBuf> = std::fs::read_dir(face.root().join("data"))
-    .unwrap()
-    .map(|entry| entry.unwrap().path())
-    .filter(|path| path.file_name().unwrap().to_string_lossy().starts_with("faces.json.broken-"))
-    .collect();
-  assert_eq!(aside.len(), 1);
-  assert_eq!(std::fs::read_to_string(&aside[0]).unwrap(), "{ half a docu");
-  assert!(face.said().contains("was refused (it is not JSON)"), "{}", face.said());
+  // A file that is not JSON stops the start, naming it; the store's own test keeps that it is left as it
+  // stands.
+  let face = Face::new(Some("{ half a docu"), true).await;
+  let stored = face.root().join("data/faces.json");
+  let said = face.refused().await;
+  assert!(said.contains(&format!("{} is not JSON", stored.display())), "{said}");
+}
+
+#[tokio::test]
+async fn a_server_without_the_consoles_address_does_not_start() {
+  let mut face = Face::new(None, true).await;
+  face.console_url = String::new();
+  let said = face.refused().await;
+  assert!(said.contains("BMO_CONSOLE_URL is not set"), "{said}");
 }
 
 #[tokio::test]

@@ -41,10 +41,14 @@ impl Layout {
   }
 }
 
-/// A `#rrggbb` colour, the one form the document's check lets through; anything else is black.
+/// A `#rrggbb` colour, the one form the document's check lets through.
 pub fn colour(hex: &str) -> Color {
-  let channel =
-    |at: usize| hex.get(at..at + 2).and_then(|pair| u8::from_str_radix(pair, 16).ok()).unwrap_or(0);
+  let channel = |at: usize| {
+    hex
+      .get(at..at + 2)
+      .and_then(|pair| u8::from_str_radix(pair, 16).ok())
+      .unwrap_or_else(|| panic!("a checked colour is #rrggbb: {hex}"))
+  };
   Color::from_rgba8(channel(1), channel(3), channel(5), 255)
 }
 

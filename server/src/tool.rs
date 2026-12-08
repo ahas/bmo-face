@@ -90,7 +90,13 @@ pub fn run() -> std::process::ExitCode {
     }
   };
 
-  let dir = std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."));
+  let dir = match std::env::current_dir() {
+    Ok(dir) => dir,
+    Err(why) => {
+      eprintln!("the folder the executable was started in does not read: {why}");
+      return std::process::ExitCode::FAILURE;
+    }
+  };
   let said = answer(&handed, &dir);
 
   match std::io::stdout().lock().write_all(said.to_string().as_bytes()) {
