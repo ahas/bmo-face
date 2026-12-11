@@ -79,8 +79,9 @@ export interface HeardBriefing {
   chatId: number;
   messageId: number;
   text: string;
-  // The face it shows: the expression the event carries, else its emotion, else the default face.
-  emotion: Emotion;
+  // The face it shows: the expression the event carries, else its emotion, else the default face; null
+  // where the word is one this display does not know, which leaves the face as it stands.
+  emotion: Emotion | null;
   sentAt: number;
 }
 

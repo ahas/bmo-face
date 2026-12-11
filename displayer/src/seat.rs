@@ -276,54 +276,55 @@ async fn is_greeter(bus: &Connection, path: OwnedObjectPath) -> bool {
 }
 
 /// The cards to try: the one named, else those with a connected connector.
-fn candidates(named: Option<&Path>) -> Vec<PathBuf> {
+fn candidates(named: Option<&Path>) -> Result<Vec<PathBuf>, String> {
   match named {
-    Some(named) => vec![named.to_owned()],
+    Some(named) => Ok(vec![named.to_owned()]),
     None => cards_with_connected(Path::new(CARDS), Path::new(CLASSES)),
   }
 }
 
 /// The cards among the devices in `devices`, in their numbers' order, that have a connector the
 /// kernel's DRM class in `classes` reads as connected. Read before any card is opened, so a card with
-/// nothing on it is never asked for, whoever holds it.
-pub fn cards_with_connected(devices: &Path, classes: &Path) -> Vec<PathBuf> {
-  let mut cards: Vec<(u32, String)> = names_in(devices)
+/// nothing on it is never asked for, whoever holds it. A folder that cannot be read is refused, named.
+pub fn cards_with_connected(devices: &Path, classes: &Path) -> Result<Vec<PathBuf>, String> {
+  let mut cards: Vec<(u32, String)> = names_in(devices)?
     .into_iter()
     .filter_map(|name| Some((name.strip_prefix(CARD_PREFIX)?.parse().ok()?, name)))
     .collect();
   cards.sort();
-  let connectors = names_in(classes);
-  cards
-    .into_iter()
-    .filter(|(_, card)| {
-      connectors
-        .iter()
-        .filter(|connector| connector.strip_prefix(card.as_str()).is_some_and(|rest| rest.starts_with('-')))
-        .any(|connector| {
-          fs::read_to_string(classes.join(connector).join("status"))
-            .is_ok_and(|status| status.trim() == CONNECTED)
-        })
-    })
-    .map(|(_, card)| devices.join(card))
-    .collect()
+  let connectors = names_in(classes)?;
+  Ok(
+    cards
+      .into_iter()
+      .filter(|(_, card)| {
+        connectors
+          .iter()
+          .filter(|connector| {
+            connector.strip_prefix(card.as_str()).is_some_and(|rest| rest.starts_with('-'))
+          })
+          .any(|connector| {
+            fs::read_to_string(classes.join(connector).join("status"))
+              .is_ok_and(|status| status.trim() == CONNECTED)
+          })
+      })
+      .map(|(_, card)| devices.join(card))
+      .collect(),
+  )
 }
 
-/// The names of what stands in a folder; none where it cannot be read.
-fn names_in(folder: &Path) -> Vec<String> {
+/// The names of what stands in a folder, or why the folder cannot be read.
+fn names_in(folder: &Path) -> Result<Vec<String>, String> {
+  let fault = |fault: std::io::Error| format!("{}: {fault}", folder.display());
   fs::read_dir(folder)
-    .map(|entries| {
-      entries
-        .filter_map(Result::ok)
-        .map(|entry| entry.file_name().to_string_lossy().into_owned())
-        .collect()
-    })
-    .unwrap_or_default()
+    .map_err(fault)?
+    .map(|entry| entry.map(|entry| entry.file_name().to_string_lossy().into_owned()).map_err(fault))
+    .collect()
 }
 
 /// The first card logind hands over, each refusal said and passed over for the next card. The card
 /// comes with it where the session is in front.
 async fn take_card(session: &Proxy<'_>, named: Option<&Path>) -> Result<Taken, String> {
-  let candidates = candidates(named);
+  let candidates = candidates(named)?;
   if candidates.is_empty() {
     return Err(NO_CARD.to_owned());
   }
@@ -351,7 +352,11 @@ async fn take_card(session: &Proxy<'_>, named: Option<&Path>) -> Result<Taken, S
 async fn opened_by_hand(named: Option<&Path>, backoff: &mut Backoff, tell: &UnboundedSender<SeatEvent>) {
   loop {
     let mut faults = Vec::new();
-    for path in candidates(named) {
+    let found = candidates(named).unwrap_or_else(|fault| {
+      faults.push(fault);
+      Vec::new()
+    });
+    for path in found {
       match OpenOptions::new().read(true).write(true).open(&path) {
         Ok(file) => {
           let card = Card::new(OwnedFd::from(file), path.clone());

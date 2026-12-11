@@ -3,6 +3,7 @@ face:
   start: 点按开始
   stop: 停止收听
   unloaded: 无法加载表情
+  refused: 无法绘制新的表情
   name:
     neutral: 默认表情
     happy: 开心的表情
@@ -202,6 +203,7 @@ face:
         asleep: 到困倦表情的时间
     refusal:
       not-a-document: 表情文档的格式不正确。
+      no-version: 表情文档没有版本。
       color: "必须是 #rrggbb 格式。"
       unknown-face: "未知的表情名称：{name}"
       no-fallback: 默认表情无法删除。

@@ -199,12 +199,15 @@ fn document_answer(face: &Face) -> Response {
 
 // A save the editor or the console screen sends: the document with the version it was edited from.
 fn save_answer(face: &Face, body: &Bytes) -> Response {
-  let sent = serde_json::from_slice::<Value>(body).unwrap_or(Value::Null);
-  let nothing = Value::Null;
-  match face
-    .store
-    .save(sent.get("document").unwrap_or(&nothing), sent.get("basedOn").unwrap_or(&nothing))
-  {
+  let sent = match serde_json::from_slice::<Value>(body) {
+    Ok(sent) => sent,
+    Err(fault) => return error(StatusCode::BAD_REQUEST, &format!("The body is not JSON: {fault}")),
+  };
+  let (Some(document), Some(based_on)) = (sent.get("document"), sent.get("basedOn")) else {
+    let missing = if sent.get("document").is_none() { "document" } else { "basedOn" };
+    return error(StatusCode::BAD_REQUEST, &format!("The body names no `{missing}`."));
+  };
+  match face.store.save(document, based_on) {
     Ok(Saved::Saved(saved)) => json_answer(StatusCode::OK, &saved, &[]),
     Ok(Saved::Conflict(current)) => json_answer(
       StatusCode::CONFLICT,

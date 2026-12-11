@@ -3,6 +3,7 @@ face:
   start: 눌러서 시작
   stop: 그만듣기
   unloaded: 표정을 불러오지 못했어요
+  refused: 새 표정을 그리지 못했어요
   name:
     neutral: 기본 표정
     happy: 기쁜 표정
@@ -202,6 +203,7 @@ face:
         asleep: 졸린 표정까지 걸리는 시간
     refusal:
       not-a-document: 표정 문서의 모양이 맞지 않아요.
+      no-version: 표정 문서에 버전이 없어요.
       color: "#rrggbb 꼴이어야 해요."
       unknown-face: "모르는 표정 이름이에요: {name}"
       no-fallback: 기본 표정은 삭제할 수 없어요.

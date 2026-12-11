@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 
 import { EMOTIONS } from "#faces";
 
@@ -27,12 +27,17 @@ describe("what a frame tells the display", () => {
     expect(heardOf(frame("bot", { ...briefing, briefing: { text: "", seconds: null, sentAt: 5 } }))).toMatchObject({ briefing: { emotion: "neutral" } });
   });
 
-  test("the expression the face's entry answered, before the emotion, and the default face where it is one this display does not know", () => {
-    const [plain, spoken, shown] = EMOTIONS;
+  test("the expression the face's entry answered, before the emotion, and no face where it is one this display does not know", () => {
+    const [, spoken, shown] = EMOTIONS;
     const briefing = { type: "briefing", chatId: 42, messageId: 901, briefing: { text: "done", seconds: 2, sentAt: 5, emotion: spoken, expression: shown } };
 
     expect(heardOf(frame("bot", briefing))).toMatchObject({ briefing: { emotion: shown } });
-    expect(heardOf(frame("bot", { ...briefing, briefing: { ...briefing.briefing, expression: "wink" } }))).toMatchObject({ briefing: { emotion: plain } });
+
+    const warn = spyOn(console, "warn").mockImplementation(() => undefined);
+
+    expect(heardOf(frame("bot", { ...briefing, briefing: { ...briefing.briefing, expression: "wink" } }))).toMatchObject({ briefing: { emotion: null } });
+    expect(warn).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
   });
 
   test("BMO's presence, a stop, the run and the keep frame", () => {

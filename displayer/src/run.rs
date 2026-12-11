@@ -125,6 +125,9 @@ async fn listen(engine: VoiceEngine, rooms: Vec<i64>, mut backoff: Backoff, tell
         while let Some(event) = events.next_within(ENGINE_SILENCE).await {
           cursor.on_id(event.id.as_deref());
           let news = heard(event.event.as_deref(), event.data.as_deref());
+          if let Some(line) = news.complaint() {
+            say(&line);
+          }
           if let Heard::Briefing(briefing) = &news
             && !briefing.heard_from(&rooms)
           {
@@ -341,7 +344,7 @@ pub async fn display(
         let play = face.silence(chat_id, at, epoch_ms(), now);
         start(play, &face, BREATH);
       }
-      Some(Event::Heard(Heard::Other)) => {}
+      Some(Event::Heard(Heard::Other | Heard::Refused(_))) => {}
       Some(Event::Ready { id, sound, pcm }) => {
         let latency = pcm.as_ref().map_or(0.0, |pcm| pcm.buffer() as f64 / f64::from(pcm.rate()));
         if let Some(target) = face.speak(id, sound.heard.clone(), latency, now) {

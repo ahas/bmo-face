@@ -30,23 +30,25 @@ fn the_connector_is_the_one_named_else_the_first_connected() {
 }
 
 #[test]
-fn the_mode_is_the_one_wished_else_the_preferred_else_the_first() {
+fn the_mode_is_the_one_wished_else_the_preferred_and_none_else() {
   let offers = [
     mode(1920, 1080, 60, false),
     mode(1024, 600, 50, false),
     mode(1024, 600, 60, true),
     mode(800, 480, 60, false),
   ];
-  assert_eq!(choose_mode(&offers, None), Some(2));
-  assert_eq!(choose_mode(&offers[..2], None), Some(0));
+  assert_eq!(choose_mode(&offers, None), Ok(2));
   assert_eq!(
     choose_mode(&offers, ModeWish::parse("1024x600")),
-    Some(2),
+    Ok(2),
     "the highest refresh of that size"
   );
-  assert_eq!(choose_mode(&offers, ModeWish::parse("1024x600@50")), Some(1));
-  assert_eq!(choose_mode(&offers, ModeWish::parse("640x480")), None);
-  assert_eq!(choose_mode(&[], None), None);
+  assert_eq!(choose_mode(&offers, ModeWish::parse("1024x600@50")), Ok(1));
+  let unwished = choose_mode(&offers[..2], None).unwrap_err();
+  assert!(unwished.contains("BMO_FACE_DISPLAYER_MODE"), "{unwished}");
+  let unmatched = choose_mode(&offers, ModeWish::parse("640x480")).unwrap_err();
+  assert!(unmatched.contains("BMO_FACE_DISPLAYER_MODE"), "{unmatched}");
+  assert!(choose_mode(&[], None).unwrap_err().contains("BMO_FACE_DISPLAYER_MODE"));
 }
 
 #[test]

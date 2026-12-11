@@ -3,6 +3,7 @@ face:
   start: タップして開始
   stop: 聞くのをやめる
   unloaded: 表情を読み込めませんでした
+  refused: 新しい表情を描けませんでした
   name:
     neutral: 基本の表情
     happy: 嬉しい表情
@@ -202,6 +203,7 @@ face:
         asleep: 眠い表情までの時間
     refusal:
       not-a-document: 表情ドキュメントの形式が正しくありません。
+      no-version: 表情ドキュメントにバージョンがありません。
       color: "#rrggbb の形式で入力してください。"
       unknown-face: "不明な表情名です: {name}"
       no-fallback: 基本の表情は削除できません。

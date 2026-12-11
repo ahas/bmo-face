@@ -50,6 +50,14 @@ impl Played {
   }
 }
 
+/// The face a briefing shows: the one its emotion names, `neutral` where it names none, and where it names an
+/// emotion this display does not know, the face as it stands.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Showing {
+  Face(String),
+  Unknown(String),
+}
+
 /// A briefing as the displayer needs it: which one it is, the room it was spoken for, which kind a listener
 /// plays it as, the face it shows and when it ended, on the engine's clock in milliseconds.
 #[derive(Clone, Debug, PartialEq)]
@@ -57,7 +65,7 @@ pub struct Briefing {
   pub id: i64,
   pub chat_id: i64,
   pub played: Played,
-  pub face: String,
+  pub face: Showing,
   pub ended_at: f64,
 }
 
@@ -79,14 +87,38 @@ pub enum Heard {
     chat_id: Option<i64>,
     at: f64,
   },
+  /// An event that names a briefing but cannot be read as one, and why.
+  Refused(String),
   Other,
 }
 
-/// The face a briefing shows: the face of the emotion it was spoken with, where this display knows it,
-/// else the fallback. The face's expression entry answers each emotion with its own face, and the engine's
-/// briefing carries the emotion alone.
-fn face_named(emotion: Option<&str>) -> String {
-  emotion.filter(|word| EMOTIONS.contains(word)).unwrap_or(FALLBACK).to_owned()
+impl Heard {
+  /// The line to say of what the event could not be read as, where it could not.
+  pub fn complaint(&self) -> Option<String> {
+    match self {
+      Heard::Briefing(Briefing {
+        id,
+        face: Showing::Unknown(word),
+        ..
+      }) => Some(format!(
+        "briefing {id} names the emotion {word:?}, which no face answers; the face is left as it is"
+      )),
+      Heard::Refused(why) => Some(why.clone()),
+      _ => None,
+    }
+  }
+}
+
+/// The face a briefing shows: the face of the emotion it was spoken with, `neutral` where it names none,
+/// and where it names one this display does not know, none: the face stays as it is. The face's expression
+/// entry answers each emotion with its own face, and the engine's briefing carries the emotion alone.
+fn face_named(emotion: &Value) -> Showing {
+  match emotion {
+    Value::Null => Showing::Face(FALLBACK.to_owned()),
+    Value::String(word) if EMOTIONS.contains(&word.as_str()) => Showing::Face(word.clone()),
+    Value::String(word) => Showing::Unknown(word.clone()),
+    other => Showing::Unknown(other.to_string()),
+  }
 }
 
 /// The kind a listener plays a briefing as, as the engine tells it, where it plays it by itself: a summary or a
@@ -109,13 +141,16 @@ pub fn heard(event: Option<&str>, data: Option<&str>) -> Heard {
   match event.or(data["kind"].as_str()) {
     Some("briefing.ended") => {
       match (plays_by_itself(member), member["id"].as_i64(), member["chatId"].as_i64()) {
-        (Some(played), Some(id), Some(chat_id)) => Heard::Briefing(Briefing {
-          id,
-          chat_id,
-          played,
-          face: face_named(member["emotion"].as_str()),
-          ended_at: member["finishedAt"].as_f64().unwrap_or(at),
-        }),
+        (Some(played), Some(id), Some(chat_id)) => match member["finishedAt"].as_f64() {
+          Some(ended_at) => Heard::Briefing(Briefing {
+            id,
+            chat_id,
+            played,
+            face: face_named(&member["emotion"]),
+            ended_at,
+          }),
+          None => Heard::Refused(format!("briefing {id} ended with no finishedAt")),
+        },
         _ => Heard::Other,
       }
     }

@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { FaceScene, FACTS, hear, sampleVoice } from "../src/core";
+import { FaceScene, FACTS, hear, poses, sampleVoice } from "../src/core";
 import { checkFaceDocument, DEFAULT_FACES, EMOTIONS, EYE_VOICE, FACE_NAMES, faceFor, FALLBACK_FACE, PAINTS, STATES } from "../src/faces";
 
 import type { Heard } from "../src/core";
@@ -91,5 +91,14 @@ describe("the scene", () => {
     expect(run()).toEqual(drawings);
     expect(new Set(drawings).size).toBeGreaterThan(10);
     expect(JSON.parse(drawings[50]!).paint.length).toBeGreaterThan(0);
+  });
+
+  test("refuses a sound whose frames do not read, naming the frame, and one that is no list", () => {
+    const scene = new FaceScene(DEFAULT_FACES, 5, 0);
+    const frames: unknown[] = [...hear(sampleVoice(16_000), 16_000).slice(0, 2), { level: -20 }];
+
+    expect(() => scene.speak({ heard: frames as Heard[] }, EMOTIONS[1], 10)).toThrow("heard[2]");
+    expect(() => scene.speak({} as { heard: Heard[] }, EMOTIONS[1], 10)).toThrow("heard is not a list");
+    expect(() => poses(frames as Heard[], DEFAULT_FACES.talk.tuning)).toThrow("heard[2]");
   });
 });

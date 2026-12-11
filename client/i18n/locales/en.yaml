@@ -3,6 +3,7 @@ face:
   start: Tap to start
   stop: Stop listening
   unloaded: Couldn't load the expressions
+  refused: Couldn't draw the new expressions
   name:
     neutral: Neutral face
     happy: Happy face
@@ -202,6 +203,7 @@ face:
         asleep: Time until sleepy
     refusal:
       not-a-document: The expression document is not in the right shape.
+      no-version: The expression document names no version.
       color: "Must be in the form #rrggbb."
       unknown-face: "Unknown expression name: {name}"
       no-fallback: The neutral expression can't be deleted.

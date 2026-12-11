@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { DEFAULT_FACES } from "#faces";
+import { DEFAULT_FACES, checkFaceDocument } from "#faces";
 
 import { keptDocument, shouldReload } from "../../app/domain/served";
 
@@ -26,20 +26,25 @@ describe("the document a display draws", () => {
   const saved = { ...DEFAULT_FACES, savedAt: 7 };
 
   test("is what arrived when its own check passes it", () => {
-    expect(keptDocument(null, saved)).toEqual(saved);
-    expect(keptDocument(DEFAULT_FACES, saved)).toEqual(saved);
+    expect(keptDocument(null, saved)).toEqual({ document: saved, refusal: null });
+    expect(keptDocument(DEFAULT_FACES, saved)).toEqual({ document: saved, refusal: null });
   });
 
-  test("stays the last good one when what arrived is a shape it does not know", () => {
+  test("stays the last good one, with the check's refusal, when what arrived is a shape it does not know", () => {
     const old = { ...saved, faces: { neutral: { eyes: [{ shape: "ellipse", cx: 33, cy: 30, rx: 3, ry: 3, filled: true, width: 1 }] } } };
+    const kept = keptDocument(DEFAULT_FACES, old);
 
-    expect(keptDocument(DEFAULT_FACES, old)).toBe(DEFAULT_FACES);
-    expect(keptDocument(null, old)).toBeNull();
+    expect(kept.document).toBe(DEFAULT_FACES);
+    const checked = checkFaceDocument(old);
+
+    expect(kept.refusal).not.toBeNull();
+    expect(kept.refusal).toEqual("refusal" in checked ? checked.refusal : null);
+    expect(keptDocument(null, old).document).toBeNull();
   });
 
-  test("stays the last good one when what arrived names no version", () => {
+  test("stays the last good one, refused as naming no version, when what arrived names none", () => {
     const { savedAt: _gone, ...unversioned } = saved;
 
-    expect(keptDocument(DEFAULT_FACES, unversioned)).toBe(DEFAULT_FACES);
+    expect(keptDocument(DEFAULT_FACES, unversioned)).toEqual({ document: DEFAULT_FACES, refusal: { code: "no-version", at: [] } });
   });
 });

@@ -10,7 +10,7 @@ use bmo_face_core::names::{ASLEEP, EMOTIONS, FALLBACK, IDLE};
 use bmo_face_core::talk::LEAD;
 use bmo_face_displayer::face::Face;
 use bmo_face_displayer::gaze::direction;
-use bmo_face_displayer::listener::{Briefing, Played};
+use bmo_face_displayer::listener::{Briefing, Played, Showing};
 use serde_json::json;
 
 /// The engine's clock now, in milliseconds.
@@ -21,7 +21,7 @@ fn briefing(id: i64, chat_id: i64, face: &str, ended_at: f64) -> Briefing {
     id,
     chat_id,
     played: Played::Summary,
-    face: face.to_owned(),
+    face: Showing::Face(face.to_owned()),
     ended_at,
   }
 }
@@ -153,6 +153,19 @@ fn no_presence_is_heard_so_the_face_rests_goes_blank_and_falls_asleep_as_the_cor
   let at = origin + Duration::from_secs(31 * 60);
   let target = face.speak(id, voice(48), 0.0, at).expect("still the one to speak");
   assert_eq!(face.face_at(target), FALLBACK);
+}
+
+#[test]
+fn a_briefing_naming_an_unknown_emotion_leaves_the_face_as_it_stands() {
+  let origin = Instant::now();
+  let mut face = Face::new(1, origin);
+  let at = origin + Duration::from_secs(11 * 60);
+  assert_eq!(face.face_at(at), IDLE);
+  let mut unknown = briefing(10, 1, FALLBACK, NOW);
+  unknown.face = Showing::Unknown("excited".to_owned());
+  let id = face.briefing(unknown, NOW).expect("fresh");
+  let target = face.speak(id, voice(48), 0.0, at).expect("still the one to speak");
+  assert_eq!(face.face_at(target), IDLE);
 }
 
 #[test]

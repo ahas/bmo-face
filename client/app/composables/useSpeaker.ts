@@ -98,7 +98,7 @@ export function useSpeaker(options: { token: Ref<string | null>; silent: boolean
     const heardIn = (clock.timeOf(heard) - performance.now()) / 1000;
 
     speaking.value = briefing;
-    options.face.tell((scene) => scene.speak({ heard: heardFrames }, briefing.emotion, heard));
+    options.face.tell((scene) => scene.speak({ heard: heardFrames }, briefing.emotion ?? scene.faceAt(heard), heard));
 
     if (options.silent) {
       ending = setTimeout(() => finish(which), heardIn * 1000 + buffer.duration * 1000);

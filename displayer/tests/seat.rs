@@ -36,18 +36,31 @@ fn only_cards_with_a_connected_connector_are_tried_in_their_numbers_order() {
 
   assert_eq!(
     cards_with_connected(&devices, &classes),
-    [devices.join("card2"), devices.join("card10"), devices.join("card11")]
+    Ok(vec![devices.join("card2"), devices.join("card10"), devices.join("card11")])
   );
 }
 
 #[test]
-fn no_card_is_tried_where_nothing_is_connected_or_nothing_can_be_read() {
+fn no_card_is_tried_where_nothing_is_connected() {
   let scratch = tempfile::tempdir().expect("a scratch folder");
   let (devices, classes) = (scratch.path().join("dri"), scratch.path().join("drm"));
   fs::create_dir_all(&devices).expect("the devices' folder");
   device(&devices, "card1");
   connector(&classes, "card1-DP-1", "disconnected");
 
-  assert!(cards_with_connected(&devices, &classes).is_empty());
-  assert!(cards_with_connected(&scratch.path().join("none"), &classes).is_empty());
+  assert_eq!(cards_with_connected(&devices, &classes), Ok(Vec::new()));
+}
+
+#[test]
+fn a_folder_that_cannot_be_read_is_refused_by_its_path() {
+  let scratch = tempfile::tempdir().expect("a scratch folder");
+  let (devices, classes) = (scratch.path().join("dri"), scratch.path().join("drm"));
+  fs::create_dir_all(&classes).expect("the classes' folder");
+  let none = scratch.path().join("none");
+
+  let devices_refused = cards_with_connected(&none, &classes).unwrap_err();
+  assert!(devices_refused.contains(&none.display().to_string()), "{devices_refused}");
+  fs::create_dir_all(&devices).expect("the devices' folder");
+  let classes_refused = cards_with_connected(&devices, &none).unwrap_err();
+  assert!(classes_refused.contains(&none.display().to_string()), "{classes_refused}");
 }

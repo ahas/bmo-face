@@ -48,7 +48,8 @@ caller, the native displayer that draws it on a machine's own panel, and the ser
     `worried`, `hurt`, `straining`), and the expression it shows, which is what this face's own entry
     answered for that emotion (「The expression entry」).
     - The display shows the expression the event carries; an event carrying none shows its emotion,
-      and none of either, or one this display does not know, reads as `neutral`.
+      and none of either reads as `neutral`. An emotion this display does not know leaves the face as it
+      stands and its word is written to the log.
   - `presence` — what BMO is doing, one state for all of it: `writing` (답 쓰는 중), `thinking`
     (생각 중) or `idle` (쉬는 중), with when it began. It comes once as soon as the stream opens and
     again whenever it moves.
@@ -121,6 +122,7 @@ caller, the native displayer that draws it on a machine's own panel, and the ser
   twenty failed logins from one address in five minutes. The session token is `sk-bmo-` followed by
   random hex, so a secret-shape sweep finds it by its prefix; the database keeps only its hash. A
   session opened before with a bare token keeps working until it ends, so no rotation is needed.
+- **The name the editor shows once signed in** is the one the login answers, where absent, the name typed.
 - **The display itself needs no editor session:** the expression document is read openly, since it
   is drawings and nothing else.
 - **The console screen signs in nowhere here.** Whoever the console lets onto it edits; the face
@@ -370,7 +372,8 @@ caller, the native displayer that draws it on a machine's own panel, and the ser
   writes. A server starting with none writes the default the core draws.
 - **What it holds:**
   - `form` — `3`, the form this document is written in; a document of an older form is carried into
-    this one as the server starts (「Preparing the document」).
+    this one as the server starts (「Preparing the document」). A document that names no `form`, where
+    absent, is of form 0.
   - `colors` — the body and the screen, and the seven paints a part is drawn in: `ink` (the lines,
     eyes and outlines), `light` (the teeth and an eye's shine), `mouth` (the inside of an open mouth),
     `tongue` and `tongueLight` (the tongue's two tones), `cheek` (the blush) and `tear`. Each is a
@@ -736,7 +739,8 @@ drawings it stands between — which is where a hook would grow.
   Where there is no manifest, or it names no build, it does not reload; on the development bench
   the manifest names the running development build, so a restart there reloads nothing. A display is never
   left drawing a document whose shape its own drawing does not know, and a document its own check
-  refuses is not drawn: the last one it drew stays.
+  refuses is not drawn: the last one it drew stays, and the notice at the top of the screen says why
+  the check refused the new one.
 
 ## The native displayer
 
@@ -778,7 +782,7 @@ flowchart TD
   connector on, by the connectors' status in its DRM class, in the cards' numbers' order. That is read
   before any card is asked for, so a card with nothing connected is never asked for, and another
   session holding display mastery of such a card, as a remote desktop's compositor may on a card with
-  no panel, is no hindrance. A card logind refuses is said and passed over for the next. Where it hands
+  no panel, is no hindrance. A folder of devices or of connectors that cannot be read is said by its path and no card is asked for. A card logind refuses is said and passed over for the next. Where it hands
   over none, the displayer says why and tries again with growing waits, from the first wait again once
   a card is handed over.
 - **A card gone.** Where logind reports the card gone, as when its device is made again, the displayer
@@ -872,8 +876,9 @@ flowchart TD
   changes nothing of what plays.
 - **The sound** is the engine's `GET /briefings/{briefingId}/sound`, with the same token.
 - **The face a briefing shows** is the face of the emotion it carries, the face the expression entry
-  answers for that emotion (「The expression entry」); one that carries none, or one this display does
-  not know, shows `neutral`. The engine's briefing carries its emotion and no expression of its own. Today's
+  answers for that emotion (「The expression entry」); one that carries none shows `neutral`, and one this
+  display does not know leaves the face as it stands, its word written to the journal. A briefing that
+  carries no `finishedAt` is not played, and the journal says so. The engine's briefing carries its emotion and no expression of its own. Today's
   summaries carry no emotion: the receiver names none when it asks the engine for one, so every briefing
   on the panel speaks with `neutral` until the briefing's caller names one.
 - **Presence is not heard.** Nothing documented says today what BMO is doing: the listener stream that
@@ -942,7 +947,7 @@ Read from its environment, every one optional:
 | `BMO_FACE_DISPLAYER_DATA` | its data root, where the gaze socket stands without a runtime folder | `~/.local/share/bmo/data/face-displayer` |
 | `BMO_FACE_DISPLAYER_CARD` | the card, a path such as `/dev/dri/card1` | the first card with a connected connector that is handed over |
 | `BMO_FACE_DISPLAYER_CONNECTOR` | the connector, by its kernel name such as `HDMI-A-1` | the card's first connected connector |
-| `BMO_FACE_DISPLAYER_MODE` | the mode, `<width>x<height>` or `<width>x<height>@<hz>` | the connector's preferred mode |
+| `BMO_FACE_DISPLAYER_MODE` | the mode, `<width>x<height>` or `<width>x<height>@<hz>` | the connector's preferred mode; a connector marking none refuses, naming this variable |
 | `BMO_FACE_DISPLAYER_SOUND` | the ALSA PCM name, or `off` | `default` |
 | `BMO_FACE_DISPLAYER_GAZE` | the gaze socket's path | `bmo-face-gaze.sock` in `XDG_RUNTIME_DIR`, else in the data root |
 | `BMO_FACE_DISPLAYER_RETRY_MS` | the first of the growing waits, for a test that cannot spend seconds | `1000` |
@@ -1088,10 +1093,10 @@ is named, and the gaze socket's lines.
 - **It is a Rust program,** the workspace's crate in `server/`, built on the core (「The face's core」),
   which checks, prepares and draws its default. It starts on loopback at the port `BMO_FACE_PORT` names,
   3217 where it names none, and answers everything under `/bmo-face`. It answers:
-  - the generated screen, and its page for every path that is not the server's;
+  - the generated screen, and its page for every path that is not the server's: the file of the screen a path names, where absent, is `index.html`;
   - the generated screen's build manifest, `/bmo-face/_nuxt/builds/latest.json`, whose build id a
     display compares with its own;
-  - `GET /api/faces`, openly, and `PUT /api/faces` with an editor session;
+  - `GET /api/faces`, openly, and `PUT /api/faces` with an editor session, whose body names the `document` and the version it was edited from as `basedOn`, and a body that does not read or names neither is a 400 naming what is missing;
   - `GET /api/faces/events`, the saves as they happen, with a keep frame every five seconds;
   - `POST /api/login`, `POST /api/logout` and `GET /api/me` for the editor;
   - the four passed-through routes under `/bmo`;
@@ -1123,8 +1128,8 @@ is named, and the gaze socket's lines.
   `BMO_FACE_TOKEN` (the console's credential), BMO's archive for the editor's login and
   `BMO_CONSOLE_URL`, which has no default. The archive is the address `BMO_ARCHIVE_URL` names,
   else the file `BMO_DB_PATH` names, else the address the data root's `env/archive-url` holds, else
-  its `bmo.db`; an `env/archive-url` that stands but does not read stops the start. `BMO_FACE_KEEP_MS`
-  shortens the keep frame's beat, for a test that cannot spend seconds on it. A setting that is missing
+  its `bmo.db`; an `env/archive-url` that stands but does not read stops the start. `BMO_FACE_KEEP_MS`,
+  where absent, is 5000, the keep frame's beat in milliseconds; a test that cannot spend seconds on it shortens it. A setting that is missing
   without a default, or whose value does not read — a port, a count of milliseconds, a beat of nought —
   stops the start with a sentence naming it; where the generated screen or the console bundle is not
   named and the binary's own path does not read, the start stops naming the setting to set. A port of 0 is one the system chooses, named in the line the service prints as it
@@ -1229,7 +1234,8 @@ is named, and the gaze socket's lines.
     placeholders and markup. Every word the screens show stands under `face` there, beside the
     `common.*` words a console answers itself, so the standalone screens and the bundle read the
     packs by the same keys, and the bundle speaks the console's own locale. The standalone screens
-    speak Korean.
+    speak Korean. The component library's own words are those of the screen's locale, where the library has
+    none for it, Korean.
 - **Tested:** the crate's test reads the manifest the server answers through the console face's
   reading, run on the release this repository vendors, and its contract tests ask the screens' calls
   without the credential, without a role and with one, and a server with no credential and one with

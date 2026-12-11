@@ -77,20 +77,20 @@ pub fn choose_connector(offers: &[ConnectorOffer], named: Option<&str>) -> Optio
   }
 }
 
-/// The mode wished for, its refresh the highest where none is named; else the preferred mode; else the
-/// first offered.
-pub fn choose_mode(offers: &[ModeOffer], wish: Option<ModeWish>) -> Option<usize> {
+/// The mode wished for, its refresh the highest where none is named; else the preferred mode. Where the
+/// wish matches no mode, or none is wished and none is preferred, the refusal names `BMO_FACE_DISPLAYER_MODE`.
+pub fn choose_mode(offers: &[ModeOffer], wish: Option<ModeWish>) -> Result<usize, String> {
   let indexed = || offers.iter().enumerate();
   match wish {
     Some(wish) => indexed()
       .filter(|(_, offer)| offer.width == wish.width && offer.height == wish.height)
       .filter(|(_, offer)| wish.refresh.is_none_or(|refresh| offer.refresh == refresh))
       .max_by_key(|(_, offer)| offer.refresh)
-      .map(|(index, _)| index),
-    None => indexed()
-      .find(|(_, offer)| offer.preferred)
       .map(|(index, _)| index)
-      .or((!offers.is_empty()).then_some(0)),
+      .ok_or_else(|| "the connector offers no mode BMO_FACE_DISPLAYER_MODE asks for".to_owned()),
+    None => indexed().find(|(_, offer)| offer.preferred).map(|(index, _)| index).ok_or_else(|| {
+      "the connector marks no preferred mode; BMO_FACE_DISPLAYER_MODE names the mode to set".to_owned()
+    }),
   }
 }
 
@@ -154,8 +154,7 @@ impl Panel {
     })?;
     let info = &infos[chosen];
     let modes: Vec<ModeOffer> = info.modes().iter().map(mode_offer).collect();
-    let mode =
-      info.modes()[choose_mode(&modes, wish).ok_or("the connector offers no mode it was asked for")?];
+    let mode = info.modes()[choose_mode(&modes, wish)?];
     let crtc = info
       .current_encoder()
       .into_iter()

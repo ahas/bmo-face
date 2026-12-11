@@ -174,12 +174,14 @@ pub fn sample_voice(rate: u32) -> Vec<f32> {
   voice::sample_voice(rate)
 }
 
-fn read_heard(value: &Value) -> Vec<Heard> {
-  value
-    .as_array()
-    .into_iter()
-    .flatten()
-    .map(|one| Heard::from_json(one).unwrap_or_else(Heard::silent))
+fn read_heard(value: &Value) -> Result<Vec<Heard>, JsError> {
+  let frames = value.as_array().ok_or_else(|| JsError::new("heard is not a list of frames"))?;
+  frames
+    .iter()
+    .enumerate()
+    .map(|(at, one)| {
+      Heard::from_json(one).ok_or_else(|| JsError::new(&format!("heard[{at}] is not a frame of hearing")))
+    })
     .collect()
 }
 
@@ -190,7 +192,7 @@ pub fn poses(heard: &str, tuning: &str) -> Result<String, JsError> {
   let tuning =
     Tuning::from_json(&read(tuning)?).map_err(|wrong| JsError::new(&format!("tuning {}", wrong.key)))?;
   let speech = Speech {
-    heard: read_heard(&read(heard)?),
+    heard: read_heard(&read(heard)?)?,
     cues: Vec::new(),
   };
   let poses: Vec<Value> = talk::plan(&speech, &tuning)
@@ -255,7 +257,7 @@ impl FaceScene {
   pub fn speak(&mut self, speech: &str, face: &str, start: f64) -> Result<(), JsError> {
     let speech = read(speech)?;
     let numbers = |key: &str| speech[key].as_array().cloned().unwrap_or_default();
-    let heard = read_heard(&speech["heard"]);
+    let heard = read_heard(&speech["heard"])?;
     let cues = numbers("cues")
       .iter()
       .filter_map(|cue| {

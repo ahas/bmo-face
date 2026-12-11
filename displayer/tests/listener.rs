@@ -6,7 +6,7 @@
 use std::time::Duration;
 
 use bmo_face_core::names::{EMOTIONS, FALLBACK};
-use bmo_face_displayer::listener::{Backoff, Briefing, Cursor, Heard, Played, heard, is_fresh};
+use bmo_face_displayer::listener::{Backoff, Briefing, Cursor, Heard, Played, Showing, heard, is_fresh};
 use serde_json::{Value, json};
 
 /// A summary the engine spoke and ended done, which plays by itself, as `GET /briefings/{briefingId}`
@@ -29,7 +29,7 @@ fn ended(face: &str) -> Heard {
     id: 41,
     chat_id: 3,
     played: Played::Summary,
-    face: face.to_owned(),
+    face: Showing::Face(face.to_owned()),
     ended_at: 2_000.0,
   })
 }
@@ -43,7 +43,10 @@ fn a_summary_ended_done_that_plays_by_itself_is_heard_with_the_face_of_its_emoti
   assert_eq!(event("briefing.ended", joyful), ended(joy));
   let mut unknown = summary();
   unknown["emotion"] = json!("unknown");
-  assert_eq!(event("briefing.ended", unknown), ended(FALLBACK));
+  let Heard::Briefing(unknown) = event("briefing.ended", unknown) else {
+    panic!("heard")
+  };
+  assert_eq!(unknown.face, Showing::Unknown("unknown".to_owned()), "the face is left as it is");
   // An expression the briefing does not carry is not read: the emotion alone names the face.
   let mut named = summary();
   named["expression"] = json!(sad);
@@ -51,11 +54,18 @@ fn a_summary_ended_done_that_plays_by_itself_is_heard_with_the_face_of_its_emoti
 }
 
 #[test]
-fn a_briefing_that_ended_with_no_moment_of_its_own_ended_at_its_event() {
-  let mut briefing = summary();
-  briefing["finishedAt"] = Value::Null;
-  let Heard::Briefing(heard) = event("briefing.ended", briefing) else { panic!("heard") };
-  assert_eq!(heard.ended_at, 2_500.0);
+fn an_unknown_emotion_is_said_with_its_word_and_a_briefing_with_no_end_is_refused() {
+  let mut unknown = summary();
+  unknown["emotion"] = json!("unknown");
+  let said = event("briefing.ended", unknown).complaint().expect("said");
+  assert!(said.contains("\"unknown\"") && said.contains("41"), "{said}");
+
+  let mut open = summary();
+  open["finishedAt"] = Value::Null;
+  let refused = event("briefing.ended", open);
+  assert!(matches!(refused, Heard::Refused(_)), "{refused:?}");
+  assert!(refused.complaint().expect("said").contains("finishedAt"));
+  assert_eq!(event("briefing.ended", summary()).complaint(), None);
 }
 
 #[test]
@@ -86,7 +96,7 @@ fn a_speech_is_heard_from_every_room_and_a_summary_from_the_rooms_named() {
     panic!("a speech is heard")
   };
   assert_eq!(spoken.played, Played::Speech);
-  assert_eq!(spoken.face, EMOTIONS[1]);
+  assert_eq!(spoken.face, Showing::Face(EMOTIONS[1].to_owned()));
   let mut far = summary();
   far["chatId"] = json!(-900);
   let Heard::Briefing(summarised) = event("briefing.ended", far) else {

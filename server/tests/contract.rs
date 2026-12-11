@@ -576,6 +576,28 @@ async fn a_save_needs_a_session_this_site_and_the_version_it_was_edited_from() {
   assert_eq!(refused["error"], "The document is refused: anchors");
   assert_eq!(face.document().await, saved);
 
+  // A body that does not read, or names no document or no version it was edited from, is a 400 naming it.
+  let headers = [("origin", ORIGIN), ("cookie", cookie.as_str())];
+  let (status, _, body) = face.call("PUT", "/bmo-face/api/faces", &headers, "not json").await;
+  assert_eq!(status, 400);
+  assert!(body.contains("not JSON"), "{body}");
+  let (status, _, body) = face
+    .write(
+      "PUT",
+      "/bmo-face/api/faces",
+      &json!({ "basedOn": saved["savedAt"] }),
+      &[("cookie", &cookie)],
+    )
+    .await;
+  assert_eq!(status, 400);
+  assert!(body.contains("`document`"), "{body}");
+  let (status, _, body) = face
+    .write("PUT", "/bmo-face/api/faces", &json!({ "document": saved }), &[("cookie", &cookie)])
+    .await;
+  assert_eq!(status, 400);
+  assert!(body.contains("`basedOn`"), "{body}");
+  assert_eq!(face.document().await, saved);
+
   // Nothing larger than the server takes is read: a body declared past the limit is answered before
   // the rest of it is sent, which here never comes.
   let stream = TcpStream::connect(("127.0.0.1", face.port)).await.unwrap();

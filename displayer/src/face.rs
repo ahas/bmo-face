@@ -16,7 +16,7 @@ use bmo_face_core::scene::Scene;
 use bmo_face_core::talk::{LEAD, Speech};
 use serde_json::Value;
 
-use crate::listener::{Briefing, FRESH_MS, is_fresh};
+use crate::listener::{Briefing, FRESH_MS, Showing, is_fresh};
 use crate::playback::Playing;
 
 /// How many frames the first drawing of a briefing waits after its sound is ready, so its own frame
@@ -142,7 +142,11 @@ impl Face {
       heard,
       cues: Vec::new(),
     };
-    self.scene.speak(&speech, &speaking.briefing.face, Vec::new(), start);
+    let shows = match &speaking.briefing.face {
+      Showing::Face(name) => name.clone(),
+      Showing::Unknown(_) => self.scene.face_at(start),
+    };
+    self.scene.speak(&speech, &shows, Vec::new(), start);
     speaking.start = Some(start);
     Some(self.clock.instant_of(start))
   }
