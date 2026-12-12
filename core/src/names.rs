@@ -65,8 +65,3 @@ pub fn face_names() -> impl Iterator<Item = &'static str> {
 pub fn is_face_name(name: &str) -> bool {
   face_names().any(|known| known == name)
 }
-
-/// The presence states.
-pub fn is_state(name: &str) -> bool {
-  STATES.contains(&name)
-}
