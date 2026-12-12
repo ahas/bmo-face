@@ -12,7 +12,6 @@ use crate::drawing::Drawing;
 use crate::edit::{self, NewInside, NewPart};
 use crate::hearing::{self, BAND_EDGES, Heard};
 use crate::idle;
-use crate::migrate::migrate;
 use crate::mouth::measure;
 use crate::names::{EMOTIONS, FALLBACK, STATES};
 use crate::scene::Scene;
@@ -76,6 +75,25 @@ pub fn default_document() -> String {
   document.to_string()
 }
 
+/// The check's verdict on a document: `{ "ok": document }` as it may be kept, or `{ "refusal": … }`.
+#[wasm_bindgen(js_name = checkDocument)]
+pub fn check_document(text: &str) -> Result<String, JsError> {
+  Ok(
+    match check(&read(text)?) {
+      Ok(document) => json!({ "ok": document.to_json() }),
+      Err(refusal) => json!({ "refusal": refusal.to_json() }),
+    }
+    .to_string(),
+  )
+}
+
+/// Parts drawn in order on a document's colours, as the editor's canvas draws what it edits.
+#[wasm_bindgen(js_name = partsDrawing)]
+pub fn parts_drawing(parts: &str, colors: &str) -> Result<String, JsError> {
+  let parts = check::parts(&read(parts)?).map_err(|refusal| JsError::new(&refusal.describe()))?;
+  Ok(Drawing::of_parts(&parts, &read_colors(colors)?).to_json().to_string())
+}
+
 /// A node added after the one at `index`, the drawing unchanged: `{ "part": …, "chosen": index }`.
 #[wasm_bindgen(js_name = addNode)]
 pub fn add_node(part: &str, index: usize) -> Result<String, JsError> {
@@ -116,6 +134,25 @@ pub fn new_inside(kind: &str, outer: &str) -> Result<String, JsError> {
     other => return Err(JsError::new(&format!("no new inside part {other}"))),
   };
   Ok(edit::new_inside(kind, &read_part(outer)?).to_json().to_string())
+}
+
+/// Parts reflected across the screen's middle, as a mirrored side is drawn.
+#[wasm_bindgen(js_name = mirrorParts)]
+pub fn mirror_parts(parts: &str) -> Result<String, JsError> {
+  let parts = check::parts(&read(parts)?).map_err(|refusal| JsError::new(&refusal.describe()))?;
+  Ok(parts_json(&parts.iter().map(Part::mirrored).collect::<Vec<_>>()).to_string())
+}
+
+/// Where a drawing stands among the talking set's, measured from itself: `{ "at": [open, wide], "teeth" }`,
+/// or null for a drawing of nothing.
+#[wasm_bindgen(js_name = measureAnchor)]
+pub fn measure_anchor(parts: &str) -> Result<String, JsError> {
+  let parts = check::parts(&read(parts)?).map_err(|refusal| JsError::new(&refusal.describe()))?;
+  Ok(
+    measure(&parts)
+      .map_or(Value::Null, |(at, teeth)| json!({ "at": at, "teeth": teeth }))
+      .to_string(),
+  )
 }
 
 /// What the face hears of a sound, one channel of samples at `rate` a second: a reading a frame.

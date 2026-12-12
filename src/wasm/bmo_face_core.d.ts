@@ -74,11 +74,6 @@ export function hear(samples: Float32Array, rate: number): string;
 export function measureAnchor(parts: string): string;
 
 /**
- * A document of an older form carried into this one, unchecked.
- */
-export function migrateDocument(text: string): string;
-
-/**
  * Parts reflected across the screen's middle, as a mirrored side is drawn.
  */
 export function mirrorParts(parts: string): string;
@@ -137,7 +132,6 @@ export interface InitOutput {
     readonly facts: () => [number, number];
     readonly hear: (a: number, b: number, c: number) => [number, number];
     readonly measureAnchor: (a: number, b: number) => [number, number, number, number];
-    readonly migrateDocument: (a: number, b: number) => [number, number, number, number];
     readonly mirrorParts: (a: number, b: number) => [number, number, number, number];
     readonly newInside: (a: number, b: number, c: number, d: number) => [number, number, number, number];
     readonly newPart: (a: number, b: number) => [number, number, number, number];
