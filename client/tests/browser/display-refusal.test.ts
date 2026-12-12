@@ -67,6 +67,8 @@ beforeAll(async () => {
 }, SETUP_MS);
 
 afterAll(async () => {
+  // The event stream keeps answering, so a read of the faces may still be under way as the page goes.
+  if (browser) await page.unrouteAll({ behavior: "ignoreErrors" });
   await browser?.close();
   await server?.stop();
   rmSync(scratch, { recursive: true, force: true });
