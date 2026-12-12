@@ -13,12 +13,12 @@ setup = ["bun install --frozen-lockfile", "cd client && bun install --frozen-loc
 [check]
 # The sweeps that read the tree before anything runs: Korean in the code, the README's folder table and
 # the dependencies the manifests name. The ledger is the Korean left in a code file. The face reaches
-# BMO's archive and console as a configured address, never as another repository's code. Its two base
-# libraries serve the console screen alone: bmo-ui, vendored for the bundle, and bmo-chat's
-# bmo-console-face crate in the server.
+# BMO's archive and console as a configured address, never as another repository's code. Two base libraries
+# serve the console screen alone, bmo-ui, vendored for the bundle, and bmo-chat's bmo-console-face crate in the
+# server, and bmo-chat's bmo-chain is the server's client of the account service.
 quick = ["korean", "layout", "dependencies", "cargo-profile", "shared-versions"]
 korean_ledger = "korean-ledger.json"
-base_libraries = ["bmo-ui", "bmo-console-face"]
+base_libraries = ["bmo-ui", "bmo-console-face", "bmo-chain"]
 
 # The repository whose root holds the shared versions the manifests and the lock hold to.
 [check.shared_versions]
@@ -59,6 +59,21 @@ reach = "bin/bmo-face console-reach"
 id = "screen"
 dir = "client"
 command = "bun install --frozen-lockfile && bun run generate && bun run console && release=\"$(git rev-parse --show-toplevel)/../deploy-releases/$(git rev-parse HEAD | cut -c1-12)/client\" && mkdir -p \"$release\" && rm -rf \"$release/.output\" && cp -r .output \"$release/\""
+
+# The face's identity key, the one it declares its relations under; a key that stands is left as it is (the
+# testbed's docs/boundary.md, 「`identity`」).
+[[deploy.step]]
+id = "identity"
+phase = "before-flip"
+command = '''
+set -eu
+key="${BMO_DATA_DIR:-$HOME/.local/share/bmo/data}/env/identity/face.token"
+if [ ! -s "$key" ]; then
+  mkdir -p "${key%/*}"
+  ( umask 077; printf 'sk-bmo-%s\n' "$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')" > "$key.writing" )
+  mv "$key.writing" "$key"
+fi
+'''
 
 # The tool entry placed with the tool host once the service answers: the release's binary, manifest and
 # schemas as one folder, registered as this service's own.

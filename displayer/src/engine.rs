@@ -1,19 +1,26 @@
 //! The voice engine as the displayer calls it (docs/face.md, 「What it hears」; bmo-voice's
 //! `docs/boundary-api.md`, 「Events」 and 「Briefings」): its one event stream and a briefing's sound, each
-//! with the engine's bearer token, read afresh from the file the settings name on every call.
+//! under the face's key, else with the engine's bearer token, both read afresh from their files on every call.
 
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use hyper::body::Bytes;
 
 use crate::http::{Events, Fault, Service};
+use crate::journal::say;
+
+/// Where the face's key stands, beside the engine's token file.
+const KEY_FILE: &str = "identity/face.token";
 
 /// The voice engine at its address, with the file its token stands in.
 #[derive(Clone)]
 pub struct VoiceEngine {
   service: Service,
   token_file: Option<PathBuf>,
+  refused_said: Arc<AtomicBool>,
 }
 
 /// Why the engine could not be asked.
@@ -55,6 +62,7 @@ impl VoiceEngine {
     VoiceEngine {
       service: Service::new(base),
       token_file: token_file.map(Path::to_owned),
+      refused_said: Arc::default(),
     }
   }
 
@@ -62,15 +70,49 @@ impl VoiceEngine {
     token_in(self.token_file.as_deref().ok_or(Unasked::NoToken)?)
   }
 
+  fn key(&self) -> Option<String> {
+    token_in(&self.token_file.as_deref()?.parent()?.join(KEY_FILE)).ok()
+  }
+
+  // One call made under the face's key where it stands, and once more with the engine's token, or with
+  // nothing where there is none, when the engine refuses the key; with no key, under the token.
+  async fn asked<T, F: Future<Output = Result<T, Fault>>>(
+    &self,
+    call: impl Fn(Service, Option<String>) -> F,
+  ) -> Result<T, Unasked> {
+    let Some(key) = self.key() else {
+      return Ok(call(self.service.clone(), Some(self.token()?)).await?);
+    };
+    match call(self.service.clone(), Some(key)).await {
+      Err(Fault::Refused(_)) => {
+        if !self.refused_said.swap(true, Ordering::Relaxed) {
+          say("the voice engine refused the face's key; asked again under the engine's token");
+        }
+        Ok(call(self.service.clone(), self.token().ok()).await?)
+      }
+      answered => Ok(answered?),
+    }
+  }
+
   /// The engine's event stream, from a cursor's query.
   pub async fn events(&self, query: &str) -> Result<Events, Unasked> {
-    let token = self.token()?;
-    Ok(self.service.events(&format!("/events{query}"), Some(&token)).await?)
+    let path = format!("/events{query}");
+    self
+      .asked(|service, token| {
+        let path = path.clone();
+        async move { service.events(&path, token.as_deref()).await }
+      })
+      .await
   }
 
   /// A briefing's sound, whole.
   pub async fn sound(&self, briefing: i64) -> Result<Bytes, Unasked> {
-    let token = self.token()?;
-    Ok(self.service.bytes(&format!("/briefings/{briefing}/sound"), Some(&token)).await?)
+    let path = format!("/briefings/{briefing}/sound");
+    self
+      .asked(|service, token| {
+        let path = path.clone();
+        async move { service.bytes(&path, token.as_deref()).await }
+      })
+      .await
   }
 }

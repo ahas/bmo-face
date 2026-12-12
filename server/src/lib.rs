@@ -4,6 +4,7 @@
 //! `face/expression` tool entry.
 
 pub mod accounts;
+pub mod admission;
 pub mod console;
 pub mod handler;
 pub mod health;

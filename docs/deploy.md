@@ -19,6 +19,8 @@ declaration, `testbed.toml`; nothing here deploys itself.
   bundle's words are read from every pack there, one to a locale. Both take the face's core from the WebAssembly build the
   repository carries under `src/wasm/` (`docs/face.md`, 「The face's core」), so a release builds no
   WebAssembly and needs no toolchain for it; the server's binary is built with the core as a crate.
+- **The key:** before the release goes live the deployment makes the face's identity key,
+  `env/identity/face.token` under the data root, where none stands.
 - **The unit:** `deploy/bmo-face.service`, kept by the testbed as a user unit. It runs
   `bin/bmo-face` in the release on loopback at the port the server's settings name as `BMO_FACE_PORT`,
   which an install writes into `env/face.env` with the port it chose for the face, and 3217 where they

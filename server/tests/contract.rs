@@ -12,6 +12,7 @@ use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use crate::account::{Account, Check};
 use argon2::password_hash::{PasswordHasher, SaltString};
 use axum::Router;
 use axum::body::Bytes;
@@ -221,6 +222,24 @@ impl Face {
     self.root().join("data/faces.json")
   }
 
+  /// The account service at `address` named where the install writes it, and the face's key in its place.
+  fn names_account(&self, address: &str) {
+    std::fs::create_dir_all(self.root().join("env/identity")).unwrap();
+    std::fs::write(self.root().join("env/identity/face.token"), "key-face\n").unwrap();
+    std::fs::write(
+      self.root().join("env/web.env"),
+      format!("WEB_ADDRESS={address}\nWEB_TOKEN=account-token\n"),
+    )
+    .unwrap();
+  }
+
+  /// A console route asked under `bearer`, as a console relaying an administrator asks it.
+  async fn asked_under(&self, method: &str, path: &str, bearer: &str, body: &Value) -> u16 {
+    let bearer = format!("Bearer {bearer}");
+    let headers = [("authorization", bearer.as_str()), ("owner-role", "administrator")];
+    self.call(method, path, &headers, &body.to_string()).await.0
+  }
+
   async fn start(mut self) -> Face {
     self.spawn();
     if let Some(output) = self.server.as_mut().and_then(|server| server.stdout.take()) {
@@ -287,6 +306,9 @@ impl Face {
         .env("BMO_FACE_DATA", self.root().join("data"))
         // A data root holding no env/face.env, so no install-written setting of this machine reaches it.
         .env("BMO_DATA_DIR", self.root())
+        .env_remove("WEB_ADDRESS")
+        .env_remove("WEB_TOKEN")
+        .env_remove("WEB_TOKEN_FILE")
         // A port of its own choosing, which it names as it starts answering, so no other process
         // can take the port between its choosing and its binding; started again, the port it had.
         .env("BMO_FACE_PORT", self.port.to_string())
@@ -1088,4 +1110,110 @@ async fn a_display_whose_stream_a_stop_ended_finds_the_restarted_server_and_the_
   let saved: Value = serde_json::from_str(&body).unwrap();
   let announced = format!("event: faces\ndata: {}\n\n", json!({ "savedAt": saved["savedAt"] }));
   while frame(&mut saves).await != announced {}
+}
+
+const DOCUMENT_ROUTE: &str = "/bmo-face/console/faces";
+const MANIFEST_ROUTE: &str = "/bmo-face/console-manifest";
+const KEYS: [(&str, &str); 3] = [("key-web", "web"), ("key-other", "agent-a"), ("key-face", "face")];
+
+/// A face naming a stand-in account service, started once it has declared to it.
+async fn keyed_face(account: &Account) -> Face {
+  let face = Face::new(None, true).await;
+  face.names_account(&account.address);
+  let face = face.start().await;
+  account.declaration().await;
+  face
+}
+
+#[tokio::test]
+async fn the_console_reads_the_manifest_and_the_document_and_saves_it_under_its_own_key() {
+  let account = Account::stand(&KEYS).await;
+  let face = keyed_face(&account).await;
+
+  let declared = account.declaration().await;
+  assert_eq!(declared.key, "key-face");
+  let own: Vec<Value> = bmo_face::admission::designed()
+    .unwrap()
+    .into_iter()
+    .map(|line| json!({ "subject": line.subject, "relation": line.relation, "object": line.object, "why": line.why }))
+    .collect();
+  assert_eq!(declared.lines, own);
+
+  let save = json!({ "document": default_document(), "basedOn": 0 });
+  assert_eq!(face.asked_under("GET", MANIFEST_ROUTE, "key-web", &Value::Null).await, 200);
+  assert_eq!(face.asked_under("GET", DOCUMENT_ROUTE, "key-web", &Value::Null).await, 200);
+  assert_eq!(face.asked_under("PUT", DOCUMENT_ROUTE, "key-web", &save).await, 200);
+  let (status, _, _) = face.call("GET", DOCUMENT_ROUTE, &[("authorization", "Bearer key-web")], "").await;
+  assert_eq!(status, 403, "a key is held to the manifest's role as the credential is");
+
+  let saved = face.document().await;
+  let next = json!({ "document": saved, "basedOn": saved["savedAt"] });
+  for key in ["key-other", "key-unknown"] {
+    assert_eq!(face.asked_under("GET", MANIFEST_ROUTE, key, &Value::Null).await, 403, "{key}");
+    assert_eq!(face.asked_under("GET", DOCUMENT_ROUTE, key, &Value::Null).await, 403, "{key}");
+    assert_eq!(face.asked_under("PUT", DOCUMENT_ROUTE, key, &next).await, 403, "{key}");
+  }
+  assert_eq!(face.document().await, saved);
+
+  account.checks();
+  assert_eq!(face.asked_under("GET", DOCUMENT_ROUTE, TOKEN, &Value::Null).await, 200);
+  assert_eq!(account.checks(), [], "the console's credential asks nobody");
+  assert_eq!(face.call("GET", DOCUMENT_ROUTE, &[], "").await.0, 401);
+}
+
+#[tokio::test]
+async fn a_console_route_with_no_bundle_built_takes_the_consoles_key_too() {
+  let account = Account::stand(&KEYS).await;
+  let face = Face::new(None, true).await;
+  face.names_account(&account.address);
+  std::fs::remove_file(face.root().join("console/bundle.js")).unwrap();
+  let face = face.start().await;
+  account.declaration().await;
+
+  assert_eq!(face.asked_under("GET", MANIFEST_ROUTE, "key-web", &Value::Null).await, 404);
+  assert_eq!(face.asked_under("GET", MANIFEST_ROUTE, "key-other", &Value::Null).await, 403);
+}
+
+#[tokio::test]
+async fn the_faces_refused_key_is_left_off_once_and_no_other_answer_is_asked_again() {
+  let account = Account::stand(&KEYS).await;
+  let face = keyed_face(&account).await;
+  let keyed = Check {
+    key: "key-web".to_owned(),
+    asker: Some("key-face".to_owned()),
+  };
+  let plain = Check {
+    asker: None,
+    ..keyed.clone()
+  };
+
+  account.answer_keyed(StatusCode::INTERNAL_SERVER_ERROR);
+  account.checks();
+  assert_eq!(face.asked_under("GET", DOCUMENT_ROUTE, "key-web", &Value::Null).await, 503);
+  assert!(account.checks().iter().all(|check| *check == keyed), "an unanswered question stands");
+
+  for refusal in [StatusCode::UNAUTHORIZED, StatusCode::FORBIDDEN] {
+    account.answer_keyed(refusal);
+    account.checks();
+    assert_eq!(face.asked_under("GET", DOCUMENT_ROUTE, "key-web", &Value::Null).await, 200);
+    // The screens' guard asks first and the call's handler after it, each once under the key and once without.
+    assert_eq!(
+      account.checks(),
+      [keyed.clone(), plain.clone(), keyed.clone(), plain.clone()],
+      "{refusal}"
+    );
+  }
+}
+
+#[tokio::test]
+async fn an_account_service_that_does_not_answer_admits_no_key_and_the_credential_still_passes() {
+  let absent = tokio::net::TcpSocket::new_v4().unwrap();
+  absent.bind("127.0.0.1:0".parse().unwrap()).unwrap();
+  let face = Face::new(None, true).await;
+  face.names_account(&format!("http://{}", absent.local_addr().unwrap()));
+  let face = face.start().await;
+
+  assert_eq!(face.asked_under("GET", MANIFEST_ROUTE, "key-web", &Value::Null).await, 403);
+  assert_eq!(face.asked_under("GET", DOCUMENT_ROUTE, "key-web", &Value::Null).await, 503);
+  assert_eq!(face.asked_under("GET", DOCUMENT_ROUTE, TOKEN, &Value::Null).await, 200);
 }

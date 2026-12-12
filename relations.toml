@@ -1,0 +1,32 @@
+# What the face's design allows, as relations (bmo-chat's docs/chain.md, 「The relations a unit designs」). The face
+# declares them to the account service as it starts, under its own key; docs/face.md, 「The server」 says which route
+# asks which object. A read asks `viewer`, a write `editor`.
+
+[[relation]]
+subject = "service:web"
+relation = "editor"
+object = "face/console:screens"
+why = "The console reads the expression document for the face's screen and saves it from there."
+
+[[relation]]
+subject = "public:anyone"
+relation = "viewer"
+object = "face/screen:all"
+why = "Any display shows the face: the screen, the expression document and its saves take no credential."
+
+[[relation]]
+subject = "public:anyone"
+relation = "editor"
+object = "face/sign-in:root"
+why = "Anyone may try the editor's sign-in, which checks a name and password against BMO's accounts."
+
+[[relation]]
+subject = "user:*"
+relation = "editor"
+object = "face/document:current"
+why = "An editor signed in with a BMO account saves the expression document."
+
+# no relation: the passed-through routes under /bmo carry the caller's own credential to BMO's console, which judges it.
+# no relation: the editor's name and sign-out answer to the cookie the sign-in made and act on that session alone.
+# no relation: the expression tool entry runs as a binary the tool host starts, so no call reaches this server.
+# no relation: health and console-reach are commands of the account that runs the server, reading its own settings file.

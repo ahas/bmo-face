@@ -29,6 +29,7 @@ use tokio::sync::{broadcast, mpsc};
 const SOUND: &[u8] = include_bytes!("fixtures/tone-then-silence.ogg");
 const TOKEN: &str = "engine-token";
 const REVOKED: &str = "revoked-token";
+const KEY: &str = "face-key";
 const STREAM: &str = "/engine/events";
 const FIRST_QUERY: &str = "?kinds=briefing.ended,briefings.stopped";
 /// The first of the growing waits, shortened.
@@ -53,6 +54,16 @@ struct StandIn {
   /// Whether a stream resumed from a cursor is answered 410, the events past it no longer kept.
   gone: Arc<AtomicBool>,
   asked: Arc<Mutex<Vec<Asked>>>,
+  /// Whether the engine takes the face's key beside its own token.
+  takes_key: Arc<AtomicBool>,
+  /// Whether a briefing's sound is answered 500.
+  sound_broken: Arc<AtomicBool>,
+}
+
+impl StandIn {
+  fn takes(&self, token: Option<&str>) -> bool {
+    token == Some(TOKEN) || (token == Some(KEY) && self.takes_key.load(Ordering::Relaxed))
+  }
 }
 
 /// An event stream's body: its first chunk at once, then every frame fed to it until it is ended.
@@ -119,7 +130,7 @@ async fn answer(State(stand_in): State<StandIn>, request: Request) -> Response {
       event_stream(frames(format!("event: faces\ndata: {}\n\n", json!({ "savedAt": first })), rx))
     }
     STREAM => {
-      if token.as_deref() != Some(TOKEN) {
+      if !stand_in.takes(token.as_deref()) {
         return unauthorized();
       }
       if path.contains("after=") && stand_in.gone.swap(false, Ordering::Relaxed) {
@@ -129,8 +140,11 @@ async fn answer(State(stand_in): State<StandIn>, request: Request) -> Response {
       event_stream(frames(":\n\n".to_owned(), stand_in.heard.subscribe()))
     }
     _ if route.starts_with("/engine/briefings/") && route.ends_with("/sound") => {
-      if token.as_deref() != Some(TOKEN) {
+      if !stand_in.takes(token.as_deref()) {
         return unauthorized();
+      }
+      if stand_in.sound_broken.load(Ordering::Relaxed) {
+        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
       }
       ([("content-type", "audio/ogg")], SOUND).into_response()
     }
@@ -146,12 +160,22 @@ struct Setup {
   /// What the token file holds, or no file named.
   token: Option<&'static str>,
   rooms: Option<&'static str>,
+  key: Key,
+}
+
+/// The face's key beside the token file: none, one the engine takes, or one it refuses.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Key {
+  Absent,
+  Taken,
+  Refused,
 }
 
 const HEARING: Setup = Setup {
   voice: true,
   token: Some(TOKEN),
   rooms: None,
+  key: Key::Absent,
 };
 
 struct Bench {
@@ -201,6 +225,8 @@ impl Bench {
       heard,
       gone: Arc::new(AtomicBool::new(false)),
       asked: Arc::new(Mutex::new(Vec::new())),
+      takes_key: Arc::new(AtomicBool::new(setup.key == Key::Taken)),
+      sound_broken: Arc::default(),
     };
     let listener = TcpListener::bind("127.0.0.1:0").await.expect("a free port");
     let address = listener.local_addr().expect("its address");
@@ -214,6 +240,11 @@ impl Bench {
     let token_file = scratch.path().join("voice.token");
     if let Some(token) = setup.token {
       std::fs::write(&token_file, format!("{token}\n")).expect("the token written");
+    }
+    if setup.key != Key::Absent {
+      std::fs::create_dir_all(scratch.path().join("identity")).expect("the keys' folder");
+      std::fs::write(scratch.path().join("identity/face.token"), format!("{KEY}\n"))
+        .expect("the key written");
     }
     let mut settings = vec![
       ("BMO_FACE_URL", format!("http://{address}/bmo-face")),
@@ -402,6 +433,43 @@ async fn a_refused_token_is_tried_again_with_growing_waits_and_the_displayer_run
     bench.asked(STREAM).iter().any(|asked| asked.token.as_deref() == Some(TOKEN))
   })
   .await;
+}
+
+#[tokio::test]
+async fn the_faces_key_is_sent_first_and_the_engines_token_never_where_it_is_taken() {
+  let bench = Bench::start(Setup {
+    key: Key::Taken,
+    ..HEARING
+  })
+  .await;
+  bench.stream_opened().await;
+  bench.hear(1, "briefing.ended", summary(7, 4, epoch_ms()));
+  until("the briefing's sound fetched", || !bench.sound_asked(7).is_empty()).await;
+  let asked: Vec<Asked> = bench.asked("/engine");
+  assert!(asked.iter().all(|asked| asked.token.as_deref() == Some(KEY)), "{asked:?}");
+}
+
+#[tokio::test]
+async fn a_refused_key_gives_way_to_the_engines_token_once_and_no_other_answer_does() {
+  let bench = Bench::start(Setup {
+    key: Key::Refused,
+    ..HEARING
+  })
+  .await;
+  bench.stream_opened().await;
+  let tokens = |asked: Vec<Asked>| asked.into_iter().filter_map(|asked| asked.token).collect::<Vec<_>>();
+  assert_eq!(tokens(bench.asked(STREAM)), [KEY, TOKEN]);
+
+  bench.hear(1, "briefing.ended", summary(7, 4, epoch_ms()));
+  until("the briefing's sound fetched", || bench.sound_asked(7).len() >= 2).await;
+  assert_eq!(tokens(bench.sound_asked(7)), [KEY, TOKEN]);
+
+  bench.stand_in.takes_key.store(true, Ordering::Relaxed);
+  bench.stand_in.sound_broken.store(true, Ordering::Relaxed);
+  bench.hear(2, "briefing.ended", summary(8, 4, epoch_ms()));
+  bench.hear(3, "briefing.ended", summary(9, 4, epoch_ms()));
+  until("the sound after the broken one asked", || !bench.sound_asked(9).is_empty()).await;
+  assert_eq!(tokens(bench.sound_asked(8)), [KEY], "a broken sound is not asked again under the token");
 }
 
 // "a summary is spoken from the rooms named alone, and an agent's speech from every room"

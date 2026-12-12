@@ -58,6 +58,11 @@ impl Settings {
     }
   }
 
+  /// The data root `BMO_DATA_DIR` names, else `~/.local/share/bmo/data`.
+  pub fn data_root(&self) -> Result<PathBuf, String> {
+    data_root_of(&self.environment)
+  }
+
   /// The home folder the defaults stand under, refused where `HOME` is not set.
   pub fn home(&self) -> Result<PathBuf, String> {
     home_of(&self.environment)
@@ -72,14 +77,18 @@ fn home_of(environment: &HashMap<String, String>) -> Result<PathBuf, String> {
     .ok_or_else(|| "HOME is not set".to_owned())
 }
 
-/// The install-written environment file: `env/face.env` under the data root `BMO_DATA_DIR` names, else
-/// under `~/.local/share/bmo/data`; refused where neither `BMO_DATA_DIR` nor `HOME` is set.
-fn environment_file(environment: &HashMap<String, String>) -> Result<PathBuf, String> {
-  let data_root = match environment.get("BMO_DATA_DIR").filter(|named| !named.is_empty()) {
-    Some(named) => PathBuf::from(named),
+/// The data root: what `BMO_DATA_DIR` names, else `~/.local/share/bmo/data`; refused where neither
+/// `BMO_DATA_DIR` nor `HOME` is set.
+fn data_root_of(environment: &HashMap<String, String>) -> Result<PathBuf, String> {
+  match environment.get("BMO_DATA_DIR").filter(|named| !named.is_empty()) {
+    Some(named) => Ok(PathBuf::from(named)),
     None => home_of(environment)
-      .map_err(|_| "neither BMO_DATA_DIR nor HOME is set".to_owned())?
-      .join(".local/share/bmo/data"),
-  };
-  Ok(data_root.join("env/face.env"))
+      .map(|home| home.join(".local/share/bmo/data"))
+      .map_err(|_| "neither BMO_DATA_DIR nor HOME is set".to_owned()),
+  }
+}
+
+/// The install-written environment file, `env/face.env` under the data root.
+fn environment_file(environment: &HashMap<String, String>) -> Result<PathBuf, String> {
+  Ok(data_root_of(environment)?.join("env/face.env"))
 }

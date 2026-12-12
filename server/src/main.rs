@@ -11,6 +11,7 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use bmo_face::accounts::{Accounts, archive_place};
+use bmo_face::admission::{Account, Admission, designed};
 use bmo_face::console::Console;
 use bmo_face::handler::{Face, KEEP, PREFIX, router};
 use bmo_face::health;
@@ -143,6 +144,7 @@ struct Served {
   static_dir: PathBuf,
   console_dir: PathBuf,
   token: Option<String>,
+  account: Option<Account>,
   console_url: String,
   keep: Duration,
   deadline: Duration,
@@ -177,6 +179,7 @@ fn configured(settings: &Settings) -> Result<Served, String> {
     static_dir,
     console_dir,
     token: named("BMO_FACE_TOKEN"),
+    account: Account::of(settings)?,
     console_url: named("BMO_CONSOLE_URL")
       .ok_or("BMO_CONSOLE_URL is not set: the console the listener routes pass through to")?,
     keep,
@@ -193,12 +196,20 @@ async fn run(served: Served) -> ExitCode {
     static_dir,
     console_dir,
     token,
+    account,
     console_url,
     keep,
     deadline,
     place,
   } = served;
-  let console = match Console::new(&console_dir, token) {
+  let admission = match designed() {
+    Ok(lines) => Admission::new(account.clone(), lines),
+    Err(why) => {
+      eprintln!("bmo-face: {why}");
+      return ExitCode::FAILURE;
+    }
+  };
+  let console = match Console::new(&console_dir, token, admission.clone()) {
     Ok(console) => console,
     Err(fault) => {
       eprintln!("bmo-face: the console face could not be built from {}: {fault}", console_dir.display());
@@ -245,7 +256,7 @@ async fn run(served: Served) -> ExitCode {
       return ExitCode::FAILURE;
     }
   };
-  let face = Arc::new(Face::new(store, login, static_dir, console_url.clone(), keep, console));
+  let face = Arc::new(Face::new(store, login, static_dir, console_url.clone(), keep, console, admission));
 
   let listener = match TcpListener::bind(("127.0.0.1", port)).await {
     Ok(listener) => listener,
@@ -266,6 +277,9 @@ async fn run(served: Served) -> ExitCode {
     }
   };
   println!("BMO face: http://127.0.0.1:{port}{PREFIX}/ (BMO at {console_url})");
+  if let Some(account) = &account {
+    account.declare_in_background();
+  }
   let app = router(face).into_make_service_with_connect_info::<SocketAddr>();
   match drain(listener, app, stop, deadline).await {
     Ok(()) => ExitCode::SUCCESS,

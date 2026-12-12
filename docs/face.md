@@ -888,7 +888,8 @@ flowchart TD
   document's `idle` settings (「The faces」).
 - **The engine's token** is read from the file its setting names each time the stream opens or a sound
   is fetched, so a token put in place is taken without a restart; it is never written and never said
-  on the output. The displayer keeps no token of its own.
+  on the output. Where the face's key stands beside that file, as `identity/face.token`, each call goes
+  under the key first and once more under the token where the engine refuses the key.
 - **No engine named,** no briefing is heard and the engine is asked nothing; the face shows as ever.
 - **Every road is opened again on every failure,** the first wait a second and each one after twice
   the last, up to a minute, for as long as the program runs: it never gives up and never ends on a
@@ -1102,6 +1103,16 @@ is named, and the gaze socket's lines.
   - the four passed-through routes under `/bmo`;
   - `GET /console-manifest` and the routes under `/console`, for a console alone (「The console
     screen」).
+- **What is open is designed as relations** in `relations.toml`, which the server declares to the account
+  service under its key, `env/identity/face.token`, which the deployment makes. The screen, the document and
+  its saves ask `viewer` on `face/screen:all` and the sign-in `editor` on `face/sign-in:root`, both given to
+  `public:anyone`; a signed-in save asks `editor` on `face/document:current`, given to `user:*`; a console's
+  key asks `viewer` for a read and `editor` for a save on `face/console:screens`. A route whose line is gone
+  answers `403`.
+- **The account service** is the one `WEB_ADDRESS` names, with `WEB_TOKEN` or the file `WEB_TOKEN_FILE`
+  names, in the server's own settings, else in the data root's `env/web.env`. Where none is named nothing
+  is declared and no key is asked about. The server asks under its own key beside the token, and on the
+  token alone where that key is refused.
 - **A write must come from this site.** A `POST` or `PUT` whose `Origin` is not this host is refused
   before anything else is read. The console's routes are the exception: a console's server makes
   those calls, and its credential guards them in place of the origin.
@@ -1190,19 +1201,20 @@ is named, and the gaze socket's lines.
 - **What the screens call:** `GET /console/faces`, the expression document as `GET /api/faces`
   answers it, and `PUT /console/faces`, a save taking and answering what `PUT /api/faces` does, with
   the same check, the same version it must name and the same conflict.
-- **The screens' calls take the console's credential.** The face refuses one without it, 401, and
-  the console face's guard holds one with it to the manifest's role.
+- **The screens' calls take the console's credential, or its key.** The face refuses one with neither,
+  401, a key whose unit holds no relation on the console's screens, 403, and one the account service
+  cannot be asked about, 503; the console face's guard holds an admitted call to the manifest's role.
 - **The credential check is the console face's own,** its `ConsoleCredential` (bmo-chat's
   `docs/console-face.md`, 「The credential check」): the server reads whether a call carries the
   console's credential through it, as `Authorization: Bearer` with the scheme in any letter case, and
-  keeps no reading or comparison of its own. The screens' calls, and a console route the console face
-  does not stand for, a bundle built or not, refuse by that one check, so every console route reads
-  the credential by the same rule.
+  keeps no comparison of its own. The screens' calls, and a console route the console face
+  does not stand for, a bundle built or not, refuse by that one check and the key's, so every console
+  route judges by the same rule.
 - **The console's credential** is the token `BMO_FACE_TOKEN` names. A server with none set refuses
   every console route, the manifest among them, and the display and the editor are untouched by it.
   It is the one token the face itself checks: the display's sign-in is BMO's, carried through to it,
-  the editor signs in by its own session and the tool entry runs as a binary, so the face holds no
-  token of its own, and the console routes refuse every credential but the console's.
+  the editor signs in by its own session and the tool entry runs as a binary. The console routes take
+  it, or the key of a unit the face's relations give the console's screens.
 - **The console's credential is the installer's token `face.console`,** `env/face-console.token`
   under the data root: `sk-bmo-` followed by random hex, so a secret-shape sweep finds it by its
   prefix. One made before as bare hex keeps working, since the check compares the whole value. It

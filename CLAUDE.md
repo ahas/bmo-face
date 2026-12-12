@@ -9,12 +9,13 @@ reached at the console's address; nothing of BMO's is imported.
 
 - **A document is optional.** Where one is written, it states concise structural facts and goals only, as
   "feature A works through B"; an existing one that says far more may be cut down to that.
-- **Two base libraries, each for the console screen alone.** bmo-ui's release, the one bmo-chat's
-  `shared-versions.toml` pins, is vendored under `client/vendor/` and named in the screen's manifest;
-  the bundle is built on it, while the standalone screens do not extend it. bmo-chat's
-  `bmo-console-face` crate serves the console face from the server, and the server's test reads the
-  manifest it serves through that crate's reading. BMO is reached over the address a setting names.
-  The testbed's dependency sweep fails on anything else.
+- **Three base libraries.** Two are for the console screen alone: bmo-ui's release, the one bmo-chat's
+  `shared-versions.toml` pins, is vendored under `client/vendor/` and named in the screen's manifest,
+  the bundle built on it while the standalone screens do not extend it; and bmo-chat's
+  `bmo-console-face` crate serves the console face from the server, the server's test reading the
+  manifest it serves through that crate's reading. bmo-chat's `bmo-chain` is the server's client of the
+  account service. BMO is reached over the address a setting names. The testbed's dependency sweep
+  fails on anything else.
 - **English in code, comments, tests, documents and commit messages.** Every word a person reads on
   the screen stands in the language packs under `client/i18n/locales/` (`ko`, `en`, `ja`, `zh-CN`, every
   pack holding the same keys), named by key; Japanese and Chinese stand there alone besides the README's

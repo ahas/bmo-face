@@ -21,6 +21,11 @@ bmo-face-core = { path = "../core" }
 # The console face the console plugin contract asks of a service: its manifest, its bundle's files, its
 # words and their guard, served by bmo-chat's shared crate.
 bmo-console-face = { path = "../../../base/chat/console-face" }
+# The account service's client: the face's relations declared, and whom a key belongs to.
+bmo-chain = { path = "../../../base/chat/chain" }
+# The console face's keyed console, an async trait of its crate, and the bearer read as that crate reads it.
+async-trait = "0.1.92"
+headers = "0.4.2"
 # The editor's password, checked against the Argon2 hash BMO writes into `web_users`.
 argon2 = { version = "0.5.3", features = ["std"] }
 # The `Cookie` header read as browsers write it.

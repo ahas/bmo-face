@@ -16,7 +16,8 @@ use futures_util::stream;
 use serde_json::{Value, json};
 use tokio::sync::broadcast;
 
-use crate::console::Console;
+use crate::admission::{Admission, DOCUMENT, SCREEN, SIGN_IN};
+use crate::console::{Console, Uncredited};
 use crate::login::{EditorLogin, LoginResult, cleared_cookie, session_cookie};
 use crate::pass::{Upstream, pass_through, passes_through, upstream};
 use crate::stop::Stop;
@@ -42,6 +43,8 @@ pub struct Face {
   pub upstream: Upstream,
   /// The console face and the credential the screens' calls take.
   pub console: Console,
+  /// What the face's own relations give everyone and a signed-in editor.
+  pub admission: Admission,
   /// Asked once the server is to stop, which ends every open stream.
   pub stop: Stop,
 }
@@ -54,6 +57,7 @@ impl Face {
     console_url: String,
     keep: Duration,
     console: Console,
+    admission: Admission,
   ) -> Face {
     Face {
       store,
@@ -63,6 +67,7 @@ impl Face {
       keep,
       upstream: upstream(),
       console,
+      admission,
       stop: Stop::default(),
     }
   }
@@ -223,19 +228,24 @@ fn save_answer(face: &Face, body: &Bytes) -> Response {
   }
 }
 
-// The screens' calls (docs/face.md, 「The console screen」): the console's credential before anything,
-// the console face's guard having held the reader's role already, and no origin to match, since a
-// console's server makes the call.
-async fn console_document(State(face): State<Arc<Face>>, headers: HeaderMap) -> Response {
-  if !face.console.credited(&headers) {
-    return uncredited();
+// The screens' calls (docs/face.md, 「The console screen」): the console's credential or key before anything,
+// the console face's guard holding the console to the reader's role, and no origin to match, since a console's
+// server makes the call.
+async fn console_document(State(face): State<Arc<Face>>, method: Method, headers: HeaderMap) -> Response {
+  if let Err(why) = face.console.admit(&method, &headers).await {
+    return uncredited(why);
   }
   document_answer(&face)
 }
 
-async fn console_save(State(face): State<Arc<Face>>, headers: HeaderMap, body: Body) -> Response {
-  if !face.console.credited(&headers) {
-    return uncredited();
+async fn console_save(
+  State(face): State<Arc<Face>>,
+  method: Method,
+  headers: HeaderMap,
+  body: Body,
+) -> Response {
+  if let Err(why) = face.console.admit(&method, &headers).await {
+    return uncredited(why);
   }
   match axum::body::to_bytes(body, BODY_LIMIT).await {
     Ok(body) => save_answer(&face, &body),
@@ -243,15 +253,30 @@ async fn console_save(State(face): State<Arc<Face>>, headers: HeaderMap, body: B
   }
 }
 
-fn uncredited() -> Response {
-  error(StatusCode::UNAUTHORIZED, "The console's credential is missing or not this service's.")
+fn uncredited(why: Uncredited) -> Response {
+  match why {
+    Uncredited::Missing => {
+      error(StatusCode::UNAUTHORIZED, "The console's credential is missing or not this service's.")
+    }
+    Uncredited::Refused => {
+      error(StatusCode::FORBIDDEN, "The key holds no relation on the console's screens.")
+    }
+    Uncredited::Unchecked => {
+      error(StatusCode::SERVICE_UNAVAILABLE, "The account service could not be asked about the key.")
+    }
+  }
 }
 
-// A console route the console face does not stand for: refused without the credential, and with it
-// nothing stands there, since no bundle is built.
-fn console_unbuilt(face: &Face, headers: &HeaderMap) -> Response {
-  if !face.console.credited(headers) {
-    return uncredited();
+// A route the face's own lines give to nobody who calls it.
+fn ungiven() -> Response {
+  error(StatusCode::FORBIDDEN, "The face's relations do not give this route.")
+}
+
+// A console route the console face does not stand for: refused as the screens' calls are, and past that nothing
+// stands there, since no bundle is built.
+async fn console_unbuilt(face: &Face, method: &Method, headers: &HeaderMap) -> Response {
+  if let Err(why) = face.console.admit(method, headers).await {
+    return uncredited(why);
   }
   error(StatusCode::NOT_FOUND, "No console bundle is built.")
 }
@@ -319,7 +344,7 @@ async fn answer(
 
   // A console's routes stand behind its credential rather than this site's origin.
   if face.console.owns(route) {
-    return console_unbuilt(&face, &headers);
+    return console_unbuilt(&face, &method, &headers).await;
   }
 
   // A write must come from this site; the check stands before anything is read.
@@ -328,6 +353,9 @@ async fn answer(
   }
 
   if (method == Method::GET || method == Method::HEAD) && !server_route(route) {
+    if !face.admission.opens(SCREEN) {
+      return ungiven();
+    }
     return screen(&face, route, method == Method::HEAD).await;
   }
 
@@ -347,13 +375,16 @@ async fn answer(
 
   let sent = || serde_json::from_slice::<Value>(&body).unwrap_or(Value::Null);
 
-  if route == "/api/faces" && method == Method::GET {
-    return document_answer(&face);
-  }
-  if route == "/api/faces/events" && method == Method::GET {
-    return saves(&face);
+  if (route == "/api/faces" || route == "/api/faces/events") && method == Method::GET {
+    if !face.admission.opens(SCREEN) {
+      return ungiven();
+    }
+    return if route == "/api/faces" { document_answer(&face) } else { saves(&face) };
   }
   if route == "/api/login" && method == Method::POST {
+    if !face.admission.opens(SIGN_IN) {
+      return ungiven();
+    }
     return match face.login.login(&peer.ip().to_string(), &sent()).await {
       LoginResult::Refused {
         status,
@@ -383,6 +414,9 @@ async fn answer(
     return (StatusCode::NO_CONTENT, [(header::SET_COOKIE, cleared_cookie())]).into_response();
   }
   if route == "/api/faces" && method == Method::PUT {
+    if !face.admission.gives_signed_in(DOCUMENT) {
+      return ungiven();
+    }
     return save_answer(&face, &body);
   }
 
