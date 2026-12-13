@@ -114,8 +114,8 @@ caller, the native displayer that draws it on a machine's own panel, and the ser
   the screen stands listed by the name it signed in with — forgets it and asks to sign in again.
 - **This server keeps no token and no password** of any screen's. It never sees a token except as a
   header it passes on.
-- **The native displayer signs in nowhere.** It reads the voice engine with the engine's own token,
-  from the file its setting names (「What it hears」).
+- **The native displayer signs in nowhere.** It reads the voice engine under the face's key, and
+  with the engine's own token where the engine refuses the key or none is held (「What it hears」).
 - **The editor signs in with a BMO web account too,** checked here against BMO's `web_users`, which
   is opened read-only for that and nothing else. What follows the check is this server's own: a
   session in its own database, the `bmo_face` cookie on `/bmo-face` for seven days, and at most
@@ -753,7 +753,7 @@ drawn by the core as a crate, with as little beside it as a face needs.
   this server, and the same drawings: the core answers both.
 - **A listener of the voice engine's.** It is the machine's own screen, a part of the face unit running
   beside the units on the loopback, not a person's device: it hears briefings from the voice engine
-  directly, by the engine's documented API, with the engine's token, and signs in nowhere.
+  directly, by the engine's documented API, under the face's key or the engine's token, and signs in nowhere.
 - **Straight to the panel.** It writes pixels into the kernel's display interface (DRM/KMS) itself:
   no window system, no compositor, no browser and no graphics toolkit run for it.
 - **One process, mostly asleep.** It draws only when the core says the drawing may change or when it
@@ -846,7 +846,7 @@ flowchart TD
   read again whenever the saves stream names a version other than the one drawn (「The expression
   document」), the stream taken as gone after twenty seconds without a frame, keep frames included.
 - **The voice engine's event stream,** `GET /events` of the engine at the address its setting names,
-  narrowed to `briefing.ended` and `briefings.stopped`, with the engine's bearer token (bmo-voice's
+  narrowed to `briefing.ended` and `briefings.stopped`, with the bearer the last part of this list states (bmo-voice's
   `docs/boundary-api.md`, 「Events」 and 「Briefings」). It first opens with no cursor, so it reads on
   from the live events, and opens again after the number of the last event read; a cursor the engine
   answers `410` for, its events no longer kept, is dropped and the stream reads on from the live ones.
@@ -874,7 +874,7 @@ flowchart TD
   made ready or speaking, takes away those of it waiting, and leaves unspoken any of it heard later that
   ended at or before the stop's moment. A briefing whose line is named or let go (`briefing.changed`)
   changes nothing of what plays.
-- **The sound** is the engine's `GET /briefings/{briefingId}/sound`, with the same token.
+- **The sound** is the engine's `GET /briefings/{briefingId}/sound`, with the same bearer.
 - **The face a briefing shows** is the face of the emotion it carries, the face the expression entry
   answers for that emotion (「The expression entry」); one that carries none shows `neutral`, and one this
   display does not know leaves the face as it stands, its word written to the journal. A briefing that

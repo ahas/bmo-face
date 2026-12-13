@@ -74,12 +74,13 @@ declaration, `testbed.toml`; nothing here deploys itself.
   scope, so the unit's name finds only its starts and stops.
 - **Its settings** are set as `Environment=` lines in the unit's drop-in (`systemctl edit`), never in
   the repository (`docs/face.md`, 「Its settings」).
-- **It hears briefings from the voice engine,** on the loopback, with the engine's own token
-  (`docs/face.md`, 「What it hears」): the drop-in names the engine's address, the file its token stands
-  in and the rooms whose summaries are spoken; a speech is spoken from every room. The token file is the voice's own, the file under the
-  shared data root's `env/` that the voice's settings name as `token_file` (bmo-voice's
-  `docs/boundary-api.md`, 「Settings」); the unit's user reads it where it stands, and the drop-in names
-  its path, never its value. The displayer signs in nowhere and keeps no token of its own.
+- **It hears briefings from the voice engine,** on the loopback, under the face's key or, where that is
+  refused, with the engine's own token (`docs/face.md`, 「What it hears」): the drop-in names the engine's
+  address, the file its token stands in and the rooms whose summaries are spoken; a speech is spoken from
+  every room. The token file is the voice's own, the file under the shared data root's `env/` that the
+  voice's settings name as `token_file` (bmo-voice's `docs/boundary-api.md`, 「Settings」); the unit's user
+  reads it where it stands, and the drop-in names its path, never its value. The displayer signs in nowhere
+  and keeps no token of its own.
 
 ### Setting it up once
 
