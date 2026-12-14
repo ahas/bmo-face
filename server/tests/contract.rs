@@ -1149,7 +1149,7 @@ async fn the_console_reads_the_manifest_and_the_document_and_saves_it_under_its_
   let saved = face.document().await;
   let next = json!({ "document": saved, "basedOn": saved["savedAt"] });
   for key in ["key-other", "key-unknown"] {
-    assert_eq!(face.asked_under("GET", MANIFEST_ROUTE, key, &Value::Null).await, 403, "{key}");
+    assert_eq!(face.asked_under("GET", MANIFEST_ROUTE, key, &Value::Null).await, 401, "{key}");
     assert_eq!(face.asked_under("GET", DOCUMENT_ROUTE, key, &Value::Null).await, 403, "{key}");
     assert_eq!(face.asked_under("PUT", DOCUMENT_ROUTE, key, &next).await, 403, "{key}");
   }
@@ -1213,7 +1213,7 @@ async fn an_account_service_that_does_not_answer_admits_no_key_and_the_credentia
   face.names_account(&format!("http://{}", absent.local_addr().unwrap()));
   let face = face.start().await;
 
-  assert_eq!(face.asked_under("GET", MANIFEST_ROUTE, "key-web", &Value::Null).await, 403);
+  assert_eq!(face.asked_under("GET", MANIFEST_ROUTE, "key-web", &Value::Null).await, 401);
   assert_eq!(face.asked_under("GET", DOCUMENT_ROUTE, "key-web", &Value::Null).await, 503);
   assert_eq!(face.asked_under("GET", DOCUMENT_ROUTE, TOKEN, &Value::Null).await, 200);
 }

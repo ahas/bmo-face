@@ -1204,6 +1204,7 @@ is named, and the gaze socket's lines.
 - **The screens' calls take the console's credential, or its key.** The face refuses one with neither,
   401, a key whose unit holds no relation on the console's screens, 403, and one the account service
   cannot be asked about, 503; the console face's guard holds an admitted call to the manifest's role.
+  The console face's own routes, the manifest among them, refuse a key it does not admit 401.
 - **The credential check is the console face's own,** its `ConsoleCredential` (bmo-chat's
   `docs/console-face.md`, 「The credential check」): the server reads whether a call carries the
   console's credential through it, as `Authorization: Bearer` with the scheme in any letter case, and
