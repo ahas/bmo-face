@@ -143,8 +143,8 @@ impl Service {
   }
 
   /// The answer to a `GET`, read as JSON.
-  pub async fn json(&self, path: &str, token: Option<&str>) -> Result<Value, Fault> {
-    serde_json::from_slice(&self.bytes(path, token).await?)
+  pub async fn json(&self, path: &str) -> Result<Value, Fault> {
+    serde_json::from_slice(&self.bytes(path, None).await?)
       .map_err(|fault| Fault::Unreachable(format!("the answer is not JSON: {fault}")))
   }
 

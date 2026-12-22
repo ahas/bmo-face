@@ -10,7 +10,7 @@ import { DEFAULT_FACES } from "./faces";
 /** The expression document's file in a data root. */
 export const FACES_FILE = "faces.json";
 
-export const realDataRoot = join(homedir(), ".local/share/bmo-face");
+export const realDataRoot = join(homedir(), ".local/share/bmo/data/face");
 export const devDataRoot = join(homedir(), ".local/share/bmo/data/workbench/bmo-face/data");
 
 export interface DevDataReport {

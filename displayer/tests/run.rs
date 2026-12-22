@@ -499,7 +499,9 @@ async fn nothing_is_asked_of_the_engine_while_none_is_named() {
   })
   .await;
   until("the served document drawn", || bench.screen_drawn().as_deref() == Some("#102030")).await;
-  tokio::time::sleep(Duration::from_millis(20 * RETRY_MS)).await;
+  *bench.stand_in.document.lock().expect("the document") = document(2.0, "#405060");
+  let _ = bench.stand_in.saves.send(2.0);
+  until("the saved document drawn", || bench.screen_drawn().as_deref() == Some("#405060")).await;
   assert!(bench.asked("/engine").is_empty());
   assert!(!bench.displayer.is_finished());
 }

@@ -69,7 +69,6 @@ pub struct Config {
   /// The rooms whose summaries are spoken, every room's where none is named; a speech is spoken from every
   /// room.
   pub rooms: Vec<i64>,
-  pub data: PathBuf,
   pub card: Option<PathBuf>,
   pub connector: Option<String>,
   pub mode: Option<ModeWish>,
@@ -130,7 +129,6 @@ impl Config {
         .filter(|voice| !voice.is_empty()),
       voice_token: lookup("BMO_FACE_DISPLAYER_VOICE_TOKEN_FILE").map(PathBuf::from),
       rooms,
-      data,
       card: lookup("BMO_FACE_DISPLAYER_CARD").map(PathBuf::from),
       connector: lookup("BMO_FACE_DISPLAYER_CONNECTOR"),
       mode,

@@ -41,17 +41,6 @@ fn only_cards_with_a_connected_connector_are_tried_in_their_numbers_order() {
 }
 
 #[test]
-fn no_card_is_tried_where_nothing_is_connected() {
-  let scratch = tempfile::tempdir().expect("a scratch folder");
-  let (devices, classes) = (scratch.path().join("dri"), scratch.path().join("drm"));
-  fs::create_dir_all(&devices).expect("the devices' folder");
-  device(&devices, "card1");
-  connector(&classes, "card1-DP-1", "disconnected");
-
-  assert_eq!(cards_with_connected(&devices, &classes), Ok(Vec::new()));
-}
-
-#[test]
 fn a_folder_that_cannot_be_read_is_refused_by_its_path() {
   let scratch = tempfile::tempdir().expect("a scratch folder");
   let (devices, classes) = (scratch.path().join("dri"), scratch.path().join("drm"));

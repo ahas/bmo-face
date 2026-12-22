@@ -39,11 +39,15 @@ enum Verb {
 fn main() -> ExitCode {
   let command = Command::parse();
   let outcome = (|| -> Result<(), String> {
-    if let Some(Verb::Shots { folder, sound }) = &command.verb {
-      let written = shots::write_all(folder, sound.as_deref())?;
-      eprintln!("{written} pictures written into {}", folder.display());
-      return Ok(());
-    }
+    let frames = match command.verb {
+      Some(Verb::Shots { folder, sound }) => {
+        let written = shots::write_all(&folder, sound.as_deref())?;
+        eprintln!("{written} pictures written into {}", folder.display());
+        return Ok(());
+      }
+      Some(Verb::Run { frames }) => frames,
+      None => None,
+    };
     journal::open();
     let config = Config::from_env()?;
     let runtime = tokio::runtime::Builder::new_current_thread()
@@ -51,15 +55,12 @@ fn main() -> ExitCode {
       .build()
       .map_err(|fault| format!("the runtime: {fault}"))?;
     runtime.block_on(async {
-      match command.verb {
-        Some(Verb::Run {
-          frames: Some(folder),
-        }) => {
+      match frames {
+        Some(folder) => {
           std::fs::create_dir_all(&folder).map_err(|fault| format!("{}: {fault}", folder.display()))?;
           run(config, Output::Frames(folder)).await
         }
-        Some(Verb::Run { frames: None }) | None => run(config, Output::Panel).await,
-        Some(Verb::Shots { .. }) => Ok(()),
+        None => run(config, Output::Panel).await,
       }
     })
   })();

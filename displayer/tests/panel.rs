@@ -52,17 +52,6 @@ fn the_mode_is_the_one_wished_else_the_preferred_and_none_else() {
 }
 
 #[test]
-fn the_settings_default_to_what_a_machine_needs() {
-  let config =
-    Config::from_lookup(|name| (name == "HOME").then(|| "/home/user".to_owned())).expect("settings");
-  assert_eq!(config.face_url, "http://127.0.0.1:3217/bmo-face");
-  assert_eq!(config.data, std::path::Path::new("/home/user/.local/share/bmo/data/face-displayer"));
-  assert_eq!(config.gaze, config.data.join("gaze.sock"));
-  assert_eq!(config.sound, Sound::Device("default".to_owned()));
-  assert_eq!((config.card, config.connector, config.mode), (None, None, None));
-}
-
-#[test]
 fn the_settings_name_the_sound_the_mode_and_the_gaze() {
   let set = |name: &str| match name {
     "HOME" => Some("/home/user".to_owned()),

@@ -1,7 +1,7 @@
-//! A drawing of the core laid down in pixels (docs/face.md, 「Drawing」): the body over the whole panel,
-//! the screen fitted and centred on it and its colour filling the panel whole, and each paint in order — filled with the
-//! non-zero rule or stroked with round caps and joins, anti-aliased, cut off at its clip — as the web
-//! display lays the same drawing down in SVG.
+//! A drawing of the core laid down in pixels (docs/face.md, 「Drawing」): the screen fitted and centred
+//! on the panel and its colour filling the panel whole, and each paint in order — filled with the non-zero
+//! rule or stroked with round caps and joins, anti-aliased, cut off at its clip — as the web display lays
+//! the same drawing down in SVG.
 
 use bmo_face_core::document::SCREEN;
 use bmo_face_core::drawing::{Drawing, Paint as Painted};

@@ -18,7 +18,7 @@ use crate::journal::say;
 const SOCKET_MODE: u32 = 0o600;
 
 /// A line read as a direction: `{"x": …, "y": …}`, each a number.
-pub fn direction(line: &str) -> Result<Point, String> {
+fn direction(line: &str) -> Result<Point, String> {
   let value: Value = serde_json::from_str(line).map_err(|fault| format!("not JSON: {fault}"))?;
   match (value["x"].as_f64(), value["y"].as_f64()) {
     (Some(x), Some(y)) => Ok([x, y]),

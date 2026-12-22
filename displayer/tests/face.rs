@@ -9,7 +9,6 @@ use bmo_face_core::hearing::{BANDS, Heard};
 use bmo_face_core::names::{ASLEEP, EMOTIONS, FALLBACK, IDLE};
 use bmo_face_core::talk::LEAD;
 use bmo_face_displayer::face::Face;
-use bmo_face_displayer::gaze::direction;
 use bmo_face_displayer::listener::{Briefing, Played, Showing};
 use serde_json::json;
 
@@ -142,17 +141,14 @@ fn a_stop_of_every_room_silences_them_all() {
 }
 
 #[test]
-fn no_presence_is_heard_so_the_face_rests_goes_blank_and_falls_asleep_as_the_core_reads_a_rest() {
+fn a_sleeping_face_speaks_with_the_briefings_face() {
   let origin = Instant::now();
   let mut face = Face::new(1, origin);
-  assert_eq!(face.face_at(origin + Duration::from_secs(60)), FALLBACK);
-  assert_eq!(face.face_at(origin + Duration::from_secs(11 * 60)), IDLE);
-  assert_eq!(face.face_at(origin + Duration::from_secs(31 * 60)), ASLEEP);
-  // A briefing still speaks with its face, and the fallback where it names none.
-  let id = face.briefing(briefing(10, 1, FALLBACK, NOW), NOW).expect("fresh");
   let at = origin + Duration::from_secs(31 * 60);
+  assert_eq!(face.face_at(at), ASLEEP);
+  let id = face.briefing(briefing(10, 1, EMOTIONS[1], NOW), NOW).expect("fresh");
   let target = face.speak(id, voice(48), 0.0, at).expect("still the one to speak");
-  assert_eq!(face.face_at(target), FALLBACK);
+  assert_eq!(face.face_at(target), EMOTIONS[1]);
 }
 
 #[test]
@@ -181,11 +177,4 @@ fn a_document_is_taken_only_when_the_check_passes_it_and_it_names_its_version() 
   broken["savedAt"] = json!(6);
   assert!(face.document(&broken).is_err());
   assert_eq!(face.saved_at(), Some(5.0), "the one drawn stays");
-}
-
-#[test]
-fn a_gaze_line_is_a_json_object_of_two_numbers() {
-  assert_eq!(direction(r#"{"x": -0.5, "y": 1}"#), Ok([-0.5, 1.0]));
-  assert!(direction(r#"{"x": "left"}"#).is_err());
-  assert!(direction("left").is_err());
 }

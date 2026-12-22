@@ -21,7 +21,7 @@ impl FaceServer {
 
   /// The expression document, as the server keeps it.
   pub async fn document(&self) -> Result<Value, Fault> {
-    self.service.json("/api/faces", None).await
+    self.service.json("/api/faces").await
   }
 
   /// The stream of the document's saves.

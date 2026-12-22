@@ -211,15 +211,146 @@ impl Shown {
         self.backoff.reset();
       }
       Err(fault) => {
-        let wait = self.backoff.next_wait();
-        say(&format!(
-          "the panel on {}: {fault}; nothing is drawn; trying again in {}",
-          card.path().display(),
-          seconds(wait)
-        ));
-        self.retry = Some(Instant::now() + wait);
+        let path = card.path().display().to_string();
+        self
+          .failed(|wait| format!("the panel on {path}: {fault}; nothing is drawn; trying again in {wait}"));
       }
     }
+  }
+
+  /// Lets the panel go after it failed, saying so with the wait before it is set up again.
+  fn failed(&mut self, line: impl FnOnce(String) -> String) {
+    let wait = self.backoff.next_wait();
+    say(&line(seconds(wait)));
+    self.panel = None;
+    self.retry = Some(Instant::now() + wait);
+  }
+}
+
+/// Starts the tasks that tell the loop: the face server's saves, the voice engine's events where one is
+/// named, the gaze socket, the seat's cards where the panel is drawn on, and the stop.
+fn hear(
+  config: &Config,
+  engine: Option<&VoiceEngine>,
+  seat: Option<Seat>,
+  stop: impl Future<Output = ()> + Send + 'static,
+  tell: &UnboundedSender<Event>,
+) {
+  let server = FaceServer::new(&config.face_url);
+  tokio::spawn(saves(server, Backoff::new(config.first_retry), tell.clone()));
+  match engine {
+    Some(engine) => {
+      tokio::spawn(listen(
+        engine.clone(),
+        config.rooms.clone(),
+        Backoff::new(config.first_retry),
+        tell.clone(),
+      ));
+    }
+    None => say("no voice engine is named: no briefing is heard"),
+  }
+  match gaze::listen(&config.gaze) {
+    Ok(listener) => {
+      let (points, mut point_rx) = mpsc::unbounded_channel();
+      tokio::spawn(gaze::serve(listener, points));
+      let tell = tell.clone();
+      tokio::spawn(async move {
+        while let Some(point) = point_rx.recv().await {
+          let _ = tell.send(Event::Gaze(point));
+        }
+      });
+    }
+    Err(fault) => say(&format!("the gaze socket {}: {fault}", config.gaze.display())),
+  }
+  if let Some(seat) = seat {
+    let (cards, mut card_rx) = mpsc::unbounded_channel();
+    tokio::spawn(seat.hold(config.card.clone(), config.first_retry, cards));
+    let tell = tell.clone();
+    tokio::spawn(async move {
+      while let Some(event) = card_rx.recv().await {
+        let _ = tell.send(Event::Seat(event));
+      }
+    });
+  }
+  let tell = tell.clone();
+  tokio::spawn(async move {
+    stop.await;
+    let _ = tell.send(Event::Stop);
+  });
+}
+
+/// Speaks a briefing whose sound stands ready, if the face still waits for it, telling the loop when it
+/// ends: aloud where a device is open, else for as long as the sound lasts.
+fn speak(
+  face: &mut Face,
+  id: u64,
+  sound: Sound,
+  pcm: Option<Pcm>,
+  now: Instant,
+  tell: &UnboundedSender<Event>,
+) {
+  let latency = pcm.as_ref().map_or(0.0, |pcm| pcm.buffer() as f64 / f64::from(pcm.rate()));
+  let Some(target) = face.speak(id, sound.heard.clone(), latency, now) else { return };
+  let tell = tell.clone();
+  match pcm {
+    Some(pcm) => {
+      let playing = playback::play(pcm, sound, target, move |result| {
+        let _ = tell.send(Event::Ended {
+          id,
+          fault: result.err(),
+        });
+      });
+      face.playing(id, playing);
+    }
+    None => {
+      let until = target + Duration::from_secs_f64(sound.seconds());
+      tokio::spawn(async move {
+        sleep_until(until.into()).await;
+        let _ = tell.send(Event::Ended { id, fault: None });
+      });
+    }
+  }
+}
+
+/// The drawings as they go out: the picture they are painted on, the last one that went out and how many
+/// were written as files.
+struct Picture {
+  canvas: Canvas,
+  drawn: Option<Drawing>,
+  written: u64,
+}
+
+impl Picture {
+  /// Puts a drawing that differs from the last one into the folder or on the panel.
+  async fn put(&mut self, drawing: Drawing, output: &Output, shown: &mut Shown) -> Result<(), String> {
+    if self.drawn.as_ref() == Some(&drawing) {
+      return Ok(());
+    }
+    match output {
+      Output::Frames(folder) => {
+        self.canvas.draw(&drawing);
+        self.written += 1;
+        let path = folder.join(format!("frame-{:06}.png", self.written));
+        if let Err(fault) = self.canvas.pixmap().save_png(&path) {
+          say(&format!("{}: {fault}", path.display()));
+        }
+        self.drawn = Some(drawing);
+      }
+      Output::Panel => {
+        let Some(panel) = shown.panel.as_mut() else { return Ok(()) };
+        let (width, height) = panel.size();
+        if self.canvas.pixmap().width() != width || self.canvas.pixmap().height() != height {
+          self.canvas = Canvas::new(width, height).ok_or("no picture of the panel's size")?;
+        }
+        self.canvas.draw(&drawing);
+        match panel.show(self.canvas.pixmap()).await {
+          Ok(()) => self.drawn = Some(drawing),
+          Err(fault) => shown
+            .failed(|wait| format!("the panel: {fault}; nothing is drawn; setting it up again in {wait}")),
+        }
+      }
+    }
+    Ok(())
   }
 }
 
@@ -244,62 +375,21 @@ pub async fn display(
 ) -> Result<(), String> {
   let started_as = std::env::args_os().next().map(PathBuf::from).ok_or("no program path")?;
   let running = std::env::current_exe().map_err(|fault| format!("the program's own path: {fault}"))?;
-  let server = FaceServer::new(&config.face_url);
   let engine = config
     .voice
     .as_deref()
     .map(|voice| VoiceEngine::new(voice, config.voice_token.as_deref()));
   let (tell, mut heard_rx) = mpsc::unbounded_channel::<Event>();
+  let seat = Seat::default();
+  let held = matches!(output, Output::Panel).then(|| seat.clone());
+  hear(&config, engine.as_ref(), held, stop, &tell);
 
-  tokio::spawn(saves(server, Backoff::new(config.first_retry), tell.clone()));
-  match &engine {
-    Some(engine) => {
-      tokio::spawn(listen(
-        engine.clone(),
-        config.rooms.clone(),
-        Backoff::new(config.first_retry),
-        tell.clone(),
-      ));
-    }
-    None => say("no voice engine is named: no briefing is heard"),
-  }
   // The sound of the play the face answers, made ready once the breath before it is taken.
   let start = |play: Option<u64>, face: &Face, delay: Duration| {
     let (Some(engine), Some(id)) = (&engine, play) else { return };
     let Some(briefing) = face.briefing_of(id) else { return };
     tokio::spawn(ready(engine.clone(), config.sound.clone(), id, briefing.id, delay, tell.clone()));
   };
-  match gaze::listen(&config.gaze) {
-    Ok(listener) => {
-      let (points, mut point_rx) = mpsc::unbounded_channel();
-      tokio::spawn(gaze::serve(listener, points));
-      let tell = tell.clone();
-      tokio::spawn(async move {
-        while let Some(point) = point_rx.recv().await {
-          let _ = tell.send(Event::Gaze(point));
-        }
-      });
-    }
-    Err(fault) => say(&format!("the gaze socket {}: {fault}", config.gaze.display())),
-  }
-  let seat = Seat::default();
-  if let Output::Panel = output {
-    let (cards, mut card_rx) = mpsc::unbounded_channel();
-    tokio::spawn(seat.clone().hold(config.card.clone(), config.first_retry, cards));
-    let tell = tell.clone();
-    tokio::spawn(async move {
-      while let Some(event) = card_rx.recv().await {
-        let _ = tell.send(Event::Seat(event));
-      }
-    });
-  }
-  {
-    let tell = tell.clone();
-    tokio::spawn(async move {
-      stop.await;
-      let _ = tell.send(Event::Stop);
-    });
-  }
 
   let seed = SystemTime::now()
     .duration_since(UNIX_EPOCH)
@@ -313,9 +403,11 @@ pub async fn display(
     backoff: Backoff::new(config.first_retry),
   };
   let (width, height) = FRAMES_SIZE;
-  let mut canvas = Canvas::new(width, height).ok_or("no picture of the panel's size")?;
-  let mut drawn: Option<Drawing> = None;
-  let mut frames_written = 0_u64;
+  let mut picture = Picture {
+    canvas: Canvas::new(width, height).ok_or("no picture of the panel's size")?,
+    drawn: None,
+    written: 0,
+  };
 
   loop {
     let wake = [face.next_change(Instant::now()), shown.retry].into_iter().flatten().min();
@@ -345,31 +437,7 @@ pub async fn display(
         start(play, &face, BREATH);
       }
       Some(Event::Heard(Heard::Other | Heard::Refused(_))) => {}
-      Some(Event::Ready { id, sound, pcm }) => {
-        let latency = pcm.as_ref().map_or(0.0, |pcm| pcm.buffer() as f64 / f64::from(pcm.rate()));
-        if let Some(target) = face.speak(id, sound.heard.clone(), latency, now) {
-          match pcm {
-            Some(pcm) => {
-              let tell = tell.clone();
-              let playing = playback::play(pcm, sound, target, move |result| {
-                let _ = tell.send(Event::Ended {
-                  id,
-                  fault: result.err(),
-                });
-              });
-              face.playing(id, playing);
-            }
-            None => {
-              let tell = tell.clone();
-              let until = target + std::time::Duration::from_secs_f64(sound.seconds());
-              tokio::spawn(async move {
-                sleep_until(until.into()).await;
-                let _ = tell.send(Event::Ended { id, fault: None });
-              });
-            }
-          }
-        }
-      }
+      Some(Event::Ready { id, sound, pcm }) => speak(&mut face, id, sound, pcm, now, &tell),
       Some(Event::Ended { id, fault }) => {
         if let Some(fault) = fault {
           say(&format!("the sound: {fault}"));
@@ -382,13 +450,13 @@ pub async fn display(
         shown.panel = None;
         shown.card = Some(card);
         shown.set_up(&config);
-        drawn = None;
+        picture.drawn = None;
       }
       Some(Event::Seat(SeatEvent::Lost)) => {
         shown.panel = None;
         shown.card = None;
         shown.retry = None;
-        drawn = None;
+        picture.drawn = None;
       }
       Some(Event::Stop) => {
         say("stopping");
@@ -404,39 +472,6 @@ pub async fn display(
     }
 
     let drawing = face.drawing(Instant::now());
-    if drawn.as_ref() == Some(&drawing) {
-      continue;
-    }
-    match &output {
-      Output::Frames(folder) => {
-        canvas.draw(&drawing);
-        frames_written += 1;
-        let path = folder.join(format!("frame-{frames_written:06}.png"));
-        if let Err(fault) = canvas.pixmap().save_png(&path) {
-          say(&format!("{}: {fault}", path.display()));
-        }
-        drawn = Some(drawing);
-      }
-      Output::Panel => {
-        let Some(panel) = shown.panel.as_mut() else { continue };
-        let (width, height) = panel.size();
-        if canvas.pixmap().width() != width || canvas.pixmap().height() != height {
-          canvas = Canvas::new(width, height).ok_or("no picture of the panel's size")?;
-        }
-        canvas.draw(&drawing);
-        match panel.show(canvas.pixmap()).await {
-          Ok(()) => drawn = Some(drawing),
-          Err(fault) => {
-            let wait = shown.backoff.next_wait();
-            say(&format!(
-              "the panel: {fault}; nothing is drawn; setting it up again in {}",
-              seconds(wait)
-            ));
-            shown.panel = None;
-            shown.retry = Some(Instant::now() + wait);
-          }
-        }
-      }
-    }
+    picture.put(drawing, &output, &mut shown).await?;
   }
 }
