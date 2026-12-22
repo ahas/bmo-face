@@ -8,7 +8,6 @@
   "server/src/handler.rs": 5,
   "server/src/login.rs": 4,
   "server/src/pass.rs": 3,
-  "server/tests/contract.rs": 5,
-  "server/tests/tool.rs": 2,
+  "server/tests/contract.rs": 2,
   "src/faces.ts": 1
 }

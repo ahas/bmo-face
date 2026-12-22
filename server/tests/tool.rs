@@ -81,7 +81,10 @@ fn answers_the_face_of_the_emotion_named_and_the_schemas_default_where_none_is()
     call("face/expression", json!({ "emotion": "happy" }))["structuredContent"],
     json!({ "expression": "happy" })
   );
-  assert_eq!(call("face/expression", json!({}))["structuredContent"], json!({ "expression": default }));
+  assert_eq!(
+    call("face/expression", json!({}))["structuredContent"],
+    json!({ "expression": default })
+  );
   assert_eq!(call("face/expression", json!({ "emotion": 3 }))["isError"], json!(true));
 }
 

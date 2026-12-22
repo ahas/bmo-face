@@ -35,8 +35,10 @@ fn data_root(lines: &str) -> tempfile::TempDir {
 
 /// The settings `environment` gives over the file under the data root `data`.
 fn settings(data: &Path, environment: &[(&str, &str)]) -> Result<Settings, String> {
-  let environment =
-    environment.iter().map(|(name, value)| ((*name).to_owned(), (*value).to_owned())).collect();
+  let environment = environment
+    .iter()
+    .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
+    .collect();
   Settings::from_parts(environment, &data.join("env/face.env"))
 }
 
@@ -109,9 +111,7 @@ async fn the_health_asks_the_server_at_the_port_its_settings_name() {
   drop(closed);
 
   let at_the_server = data_root(&format!("BMO_FACE_PORT={serving}\n"));
-  let ready = tokio::task::spawn_blocking(move || run("health", at_the_server.path()))
-    .await
-    .unwrap();
+  let ready = tokio::task::spawn_blocking(move || run("health", at_the_server.path())).await.unwrap();
   assert_eq!(ready.status.code(), Some(0), "{}", said(&ready));
 
   let elsewhere = data_root(&format!("BMO_FACE_PORT={nobody}\n"));

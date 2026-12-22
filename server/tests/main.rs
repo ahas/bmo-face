@@ -3,6 +3,9 @@
 
 mod account;
 mod admission;
+mod console;
 mod contract;
+mod face;
 mod settings;
+mod stop;
 mod tool;
