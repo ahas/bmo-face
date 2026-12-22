@@ -1069,9 +1069,8 @@ is named, and the gaze socket's lines.
   - the control names the chosen choice from the whole list, so a search that leaves it out of the
     opened list never turns the control's words into the raw value;
   - the list opens against the control's leading edge.
-- **Every tooltip is one component.** A screen gives it the words and whether a press on what it
-  stands on does something else; how it opens, how wide it grows and how a finger reaches it are the
-  component's. On a touch screen a held finger opens it and the lift presses nothing, and the next
+- **Every tooltip is one component.** A screen gives it the words; how it opens, how wide it grows
+  and how a finger reaches it are the component's. On a touch screen a held finger opens it and the lift presses nothing, and the next
   touch anywhere puts it away. Its words wrap inside the room a phone has rather than being cut a
   second time.
 - **One long press.** A finger resting on a point is read by one shared mechanism. It is cancelled
@@ -1083,8 +1082,8 @@ is named, and the gaze socket's lines.
   Whether it is cut is measured as the tooltip is about to open, so a wider box needs no tooltip and
   a narrower one does. Text that fits carries none, and a line that already has a tooltip of its own
   is left to that tooltip.
-- **The theme's colours are measured.** Every badge's words read at 4.5:1 and the focus ring at
-  3:1 against every surface they are drawn on, in every theme and every badge shape.
+- **The theme's colours are measured.** A coloured button's words (`badge-ink`) read at 4.5:1 and
+  the focus ring at 3:1 against every surface they are drawn on, in every theme.
 
 ## The server
 

@@ -23,7 +23,6 @@ export const FALLBACK_FACE: FaceName = EMOTIONS[0];
 export const ELEMENTS = ["eyes", "brows", "blush", "mouth", "marks"] as const;
 export type Element = (typeof ELEMENTS)[number];
 export type PairElement = "eyes" | "brows" | "blush";
-export type ListElement = "mouth" | "marks";
 export const PAIR_ELEMENTS: readonly Element[] = ["eyes", "brows", "blush"];
 
 export const SIDES = ["left", "right"] as const;

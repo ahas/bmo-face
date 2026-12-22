@@ -24,7 +24,7 @@ const OUTSIDE_PRESS = "dismissableLayer.pointerDownOutside";
 // What floats over every layer rather than standing in one carries this attribute: the message
 // pill, whose question stands over whatever dialog or drawer it was asked from. A press or a focus
 // there is outside no layer, so answering the question never puts away what it was asked from.
-export const OVER_LAYERS = "data-over-layers";
+const OVER_LAYERS = "data-over-layers";
 
 function overLayers(target: EventTarget | null | undefined): boolean {
   return target instanceof Element && target.closest(`[${OVER_LAYERS}]`) !== null;
@@ -37,27 +37,12 @@ const ESCAPE_TRIES = 2;
 // What stands, in the order it opened, and the layer each was registered as.
 const standing = new Map<Element, number>();
 
-let escaping = false;
-
-// Whether the Esc being handled is this module closing a layer for the back gesture rather than a
-// key pressed. A shortcut of a screen's own that answers Esc lets such a one pass, since the press
-// it stands for was meant for the layer alone.
-export function isBackEscape(): boolean {
-  return escaping;
-}
-
 function isOpen(element: Element): boolean {
   return element.isConnected && element.getAttribute("data-state") === "open";
 }
 
 function escape(): void {
-  escaping = true;
-
-  try {
-    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", bubbles: true, cancelable: true }));
-  } finally {
-    escaping = false;
-  }
+  document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", bubbles: true, cancelable: true }));
 }
 
 // A turn for the close to reach the page: the screen's own update, then whatever the library
@@ -118,7 +103,7 @@ function topLayer(): Element | null {
 // What settles it is that a press outside is one press: the one the reader has just made. A
 // press being told about that is not the last one made is not landing now and closes nothing, and
 // neither is one on what floats over every layer.
-export function refuseStalePresses(): void {
+function refuseStalePresses(): void {
   let pressed: Event | null = null;
 
   window.addEventListener("pointerdown", (event) => { pressed = event; }, true);
@@ -154,7 +139,7 @@ const HANDING_BACK = "focusScope.autoFocusOnUnmount";
 // rather than the reader going anywhere, so a focus outside told of it closes nothing, whichever
 // floating thing the choice opened and whichever screen drew it. A press outside, Esc and back
 // still close it.
-export function refuseHandedBackFocus(): void {
+function refuseHandedBackFocus(): void {
   const handedBack = new WeakSet<Event>();
   let handing = 0;
 

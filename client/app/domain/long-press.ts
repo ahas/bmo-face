@@ -30,7 +30,7 @@ export type PressClaimer = (event: PointerEvent) => PressClaim | null;
 export type PressWait = (fire: () => void, ms: number) => () => void;
 
 // How far a finger may slide before the press is no longer the same press.
-export function strayed(from: Point, to: Point, slop = PRESS_SLOP): boolean {
+function strayed(from: Point, to: Point, slop = PRESS_SLOP): boolean {
   return Math.hypot(to.x - from.x, to.y - from.y) > slop;
 }
 
@@ -94,9 +94,8 @@ export function pressGauge(wait: PressWait, fire: () => void, slop = PRESS_SLOP)
 let standing: PressClaim | null = null;
 let fired: PressClaim | null = null;
 
-// The pointer whose touch put a tooltip away. That touch has been spent and opens nothing, and
-// the click its lift makes goes nowhere.
-let spent: number | null = null;
+// Whether the touch of the moment put a tooltip away. It has been spent and opens nothing, and the
+// click its lift makes goes nowhere.
 let spentClick = false;
 
 const claims: PressClaimer[] = [];
@@ -113,11 +112,6 @@ function firstClaim(event: PointerEvent): PressClaim | null {
   }
 
   return null;
-}
-
-// Whether the touch of this pointer has already been spent on putting a tooltip away.
-export function pressSpent(id: number): boolean {
-  return spent === id;
 }
 
 function listen(): void {
@@ -156,13 +150,11 @@ function listen(): void {
 
       standing = null;
       fired = null;
-      spent = null;
       spentClick = false;
 
       // The touch that puts a tooltip away is spent on it: it opens nothing, it acts on nothing it
       // landed on, and it starts no press.
       if (closeTouchTooltip()) {
-        spent = event.pointerId;
         spentClick = true;
         event.stopPropagation();
 

@@ -163,5 +163,5 @@ export function useEditor(road: EditorRoad) {
     }
   });
 
-  return { editor, saved, edited, loadFailed, saving, refusal, dirty, login, logout, load, save };
+  return { editor, edited, loadFailed, saving, refusal, dirty, login, logout, save };
 }

@@ -231,10 +231,6 @@ export class FaceScene {
     return this.scene.drawing(frame);
   }
 
-  drawing(frame: number): Drawing {
-    return JSON.parse(this.drawingText(frame));
-  }
-
   /** The next frame after this one where the drawing may change; null until something is told. */
   nextChange(frame: number): number | null {
     return this.scene.nextChange(frame) ?? null;

@@ -15,7 +15,7 @@
         aria-live="off"
         data-over-layers
         class="pointer-events-none fixed inset-x-0 z-[100] flex justify-center px-4"
-        :style="{ top: `calc(var(${SCREEN_TOP_PROPERTY}) + env(safe-area-inset-top, 0px) + 8px)` }"
+        :style="{ top: 'calc(env(safe-area-inset-top, 0px) + 8px)' }"
       >
         <Transition name="bmo-island">
           <div
@@ -46,8 +46,8 @@
                 <span
                   v-if="waiting > 0"
                   class="ms-2 shrink-0 rounded-full bg-white/15 px-2 py-0.5 text-sm tabular-nums text-white"
-                  :aria-label="$t('common.aria.more_notices', { n: countText(waiting) })"
-                >+{{ countText(waiting) }}</span>
+                  :aria-label="$t('common.aria.more_notices', { n: waiting })"
+                >+{{ waiting }}</span>
               </component>
 
               <div v-if="message.actions.length > 0" class="flex justify-end gap-2 whitespace-nowrap px-4 pb-4">
@@ -56,10 +56,10 @@
                   :key="action.label"
                   :label="action.label"
                   size="sm"
-                  :color="action.tone === 'error' ? 'error' : action.tone === 'primary' ? 'primary' : 'neutral'"
-                  :variant="action.tone === 'error' || action.tone === 'primary' ? 'solid' : 'ghost'"
-                  :ui="action.tone === 'error' || action.tone === 'primary' ? undefined : { base: 'min-h-11 text-white hover:bg-white/15 active:bg-white/25' }"
-                  :class="action.tone === 'error' || action.tone === 'primary' ? 'badge-ink min-h-11' : ''"
+                  :color="action.tone"
+                  :variant="action.tone === 'error' ? 'solid' : 'ghost'"
+                  :ui="action.tone === 'error' ? undefined : { base: 'min-h-11 text-white hover:bg-white/15 active:bg-white/25' }"
+                  :class="action.tone === 'error' ? 'badge-ink min-h-11' : ''"
                   @click="take(action)"
                 />
               </div>
@@ -74,8 +74,6 @@
 <script setup lang="ts">
 import { islandState, pressable, settle, expands, type IslandAction, type IslandTone } from "~/domain/island";
 import { closeLayer, listenForBack, openLayer } from "~/domain/layers";
-import { countText } from "~/domain/numbers";
-import { SCREEN_TOP_PROPERTY } from "~/domain/screen";
 
 // These screens' one place for news, drawn. What stands here is decided in `~/domain/island`; this
 // is the pill it stands as, and the three things a pill has to do that a list of messages cannot
@@ -174,7 +172,7 @@ onScopeDispose(() => {
 let layer: number | null = null;
 
 watch(
-  () => (message.value?.question === true && message.value.back ? message.value : null),
+  () => (message.value?.question === true ? message.value : null),
   (asking) => {
     if (layer !== null) {
       closeLayer(layer);

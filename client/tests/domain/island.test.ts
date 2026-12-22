@@ -64,11 +64,10 @@ test("settling the one standing moves the next up, and settling a waiting one on
 
 test("a question offers cancel then confirm, stands until answered, and answers through its actions", () => {
   const answers: boolean[] = [];
-  const question = questionOf(t, { title: "leave?", confirm: "leave", back: false }, (taken) => answers.push(taken));
+  const question = questionOf(t, { title: "leave?", confirm: "leave" }, (taken) => answers.push(taken));
 
   expect(question.actions.map((one) => one.label)).toEqual(["common.action.cancel", "leave"]);
   expect(question.duration).toBeNull();
-  expect(question.back).toBe(false);
   expect(pressable(question)).toBe(false);
   expect(expands(question)).toBe(true);
 

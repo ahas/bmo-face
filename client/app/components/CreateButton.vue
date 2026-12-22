@@ -8,7 +8,7 @@
        Where its cell stands is the host's, through a class or a style; everything else handed to it,
        a press or what a menu wrapped round it puts on its trigger, lands on the button. -->
   <div v-if="!narrow" :class="['flex shrink-0 items-center', $attrs.class]" :style="$attrs.style as StyleValue">
-    <AppTooltip :text="props.label" :kbds="kbds">
+    <AppTooltip :text="props.label" :kbds="[KEY]">
       <UButton
         ref="button"
         v-bind="forButton()"
@@ -18,7 +18,7 @@
         square
         :aria-label="props.label"
         :disabled="props.disabled"
-        :aria-keyshortcuts="key ?? undefined"
+        :aria-keyshortcuts="KEY"
       />
     </AppTooltip>
   </div>
@@ -35,7 +35,7 @@
           square
           :aria-label="props.label"
           :disabled="props.disabled"
-          :aria-keyshortcuts="key ?? undefined"
+          :aria-keyshortcuts="KEY"
         />
       </AppTooltip>
     </div>
@@ -50,24 +50,20 @@ import type { ComponentPublicInstance, StyleValue } from "vue";
 interface Props {
   /** What it creates, in the host's words: its name, heard and shown alike. */
   label: string;
-  /** The key that presses it; null for none. */
-  shortcut?: string | null;
   disabled?: boolean;
 }
 
 defineOptions({ inheritAttrs: false });
 
-const props = withDefaults(defineProps<Props>(), { shortcut: "n", disabled: false });
+const props = withDefaults(defineProps<Props>(), { disabled: false });
 
 const ADD_ICON = "i-material-symbols-add";
+// The key that presses it.
+const KEY = "n";
 
 const attrs = useAttrs();
 const narrow = useNarrow();
 const button = useTemplateRef<ComponentPublicInstance>("button");
-
-// The key is named once, as the button is set up.
-const key = props.shortcut;
-const kbds = key === null ? undefined : [key];
 
 // What is handed to it for the button: everything but where its cell stands.
 function forButton(): Record<string, unknown> {
@@ -90,9 +86,7 @@ function pressByKey(): void {
   element()?.click();
 }
 
-if (key !== null) {
-  defineShortcuts({ [key]: pressByKey });
-}
+defineShortcuts({ [KEY]: pressByKey });
 
 defineExpose({ element });
 </script>

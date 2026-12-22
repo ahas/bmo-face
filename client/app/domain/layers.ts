@@ -68,7 +68,7 @@ function landed(): void {
 }
 
 // Resolves once no step back of this module's is still on its way.
-export function stepsLanded(): Promise<void> {
+function stepsLanded(): Promise<void> {
   if (ignoring === 0) {
     return Promise.resolve();
   }
@@ -98,51 +98,11 @@ export function layerCount(): number {
   return stack.length;
 }
 
-// The history a layer works against. The real one in a browser; a stand-in in a test, which is
-// how the whole of this can be exercised without one.
-export interface LayerHistory {
-  pushState: (state: unknown, title: string) => void;
-  // A step back of this module's own, which the router is to let pass.
-  back: () => void;
-  readonly state: unknown;
-  readonly href: string;
-}
-
-let held: LayerHistory | null = null;
-
-function history(): LayerHistory {
-  if (held !== null) {
-    return held;
-  }
-
-  return {
-    pushState: (state, title) => window.history.pushState(state, title),
-    back: () => stepBack(),
-    get state() {
-      return window.history.state;
-    },
-    get href() {
-      return window.location.href;
-    }
-  };
-}
-
-// For a test to stand in its own history and listen for itself.
-export function holdHistory(stand: LayerHistory | null): void {
-  held = stand;
-  stack.length = 0;
-  ignoring = 0;
-  closing = false;
-  landed();
-}
-
 // Registers a layer as standing, and returns what to hand back when it is gone.
 export function openLayer(close: () => void): number {
-  const now = history();
-
   counted += 1;
 
-  const layer: Layer = { id: counted, close, href: now.href, pushed: false };
+  const layer: Layer = { id: counted, close, href: window.location.href, pushed: false };
 
   stack.push(layer);
 
@@ -151,10 +111,10 @@ export function openLayer(close: () => void): number {
       return;
     }
 
-    const state = now.state;
+    const state = window.history.state;
     const carried = typeof state === "object" && state !== null ? state : {};
 
-    now.pushState({ ...carried, [MARK]: markOf(layer.id) }, "");
+    window.history.pushState({ ...carried, [MARK]: markOf(layer.id) }, "");
     layer.pushed = true;
   };
 
@@ -180,14 +140,13 @@ export function closeLayer(id: number): void {
   }
 
   const [layer] = stack.splice(at, 1);
-  const now = history();
 
-  if (closing || layer === undefined || !layer.pushed || at !== stack.length || now.href !== layer.href) {
+  if (closing || layer === undefined || !layer.pushed || at !== stack.length || window.location.href !== layer.href) {
     return;
   }
 
   ignoring += 1;
-  now.back();
+  stepBack();
 }
 
 // Whether the entry arrived at is one of this app's own whose layer no longer stands: one a
@@ -206,12 +165,12 @@ function stale(state: unknown): boolean {
 
 function stepOver(): void {
   ignoring += 1;
-  history().back();
+  stepBack();
 }
 
 // What the back gesture means here: the top layer if one stands, and nothing at all otherwise —
 // in which case the press is the reader's own and the page it leads to is where they go.
-export function handlePop(state: unknown): void {
+function handlePop(state: unknown): void {
   if (ignoring > 0) {
     ignoring -= 1;
 

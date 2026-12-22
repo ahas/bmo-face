@@ -249,8 +249,6 @@ common:
     decrease: 减少
     increase: 增加
     more_notices: "还有 {n} 条通知"
-  error:
-    choices_find_failed: 无法搜索
   placeholder:
     search: 搜索
   status:

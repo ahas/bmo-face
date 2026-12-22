@@ -2,20 +2,13 @@
 @import "@nuxt/ui";
 @source "../../../node_modules/bmo-ui/app/components/ErrorScreen.vue";
 
-/* How wide reading and entry content stands before it stops growing. */
-:root {
-  --ui-container: 48rem;
-}
-
-/* How much of the window is actually on the screen, and where that part begins. */
+/* The height of the window, which bmo-ui's error screen stands in. */
 :root {
   --bmo-screen: 100dvh;
-  --bmo-screen-top: 0px;
 }
 
-/* What a phone drawing the page edge to edge lays over it: its status bar and its gesture bar. */
+/* What a phone drawing the page edge to edge lays over its foot: its gesture bar. */
 :root {
-  --bmo-safe-top: env(safe-area-inset-top, 0px);
   --bmo-safe-bottom: env(safe-area-inset-bottom, 0px);
 }
 
@@ -36,7 +29,6 @@
    length or a curve of its own. */
 :root {
   --bmo-motion-quick: 150ms;
-  --bmo-motion-pop: 200ms;
   --bmo-motion-unfold: 320ms;
   --bmo-ease-enter: cubic-bezier(0.2, 0.8, 0.2, 1);
   --bmo-ease-exit: cubic-bezier(0.4, 0, 1, 1);
@@ -135,18 +127,6 @@ button[aria-haspopup="listbox"]:focus-visible {
   src: url("../fonts/Pretendard-Bold.subset.woff2") format("woff2");
 }
 
-/* CaskaydiaCove, the Nerd Fonts build of Cascadia Code, Copyright (c) 2019 Microsoft Corporation,
-   SIL Open Font License 1.1. Its licence sits beside it as Pretendard's does. One weight, cut to
-   the letters, digits and punctuation a time or an identifier is written in. */
-
-@font-face {
-  font-family: "CaskaydiaCove NFM";
-  font-style: normal;
-  font-weight: 400;
-  font-display: swap;
-  src: url("../fonts/CaskaydiaCoveNFM-Regular.subset.woff2") format("woff2");
-}
-
 @theme {
   /* The smallest size drawn is 14px: the Nuxt UI components that ask for the step below it are
      drawn at 14px as well. */
@@ -161,15 +141,9 @@ button[aria-haspopup="listbox"]:focus-visible {
     "Pretendard", -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", Roboto, "Helvetica Neue",
     "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", "Apple Color Emoji", "Segoe UI Emoji",
     sans-serif;
-
-  /* CaskaydiaCove has no Korean, so Pretendard stands second and a Korean word in a fixed-width
-     place is still this screen's own face. */
-  --font-mono:
-    "CaskaydiaCove NFM", "Pretendard", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
-    "Liberation Mono", "Courier New", monospace;
 }
 
-/* A coloured badge in the light theme. The 500 shade is a fill colour, and a word drawn in it falls
+/* A coloured control in the light theme. The 500 shade is a fill colour, and a word drawn in it falls
    short of 4.5:1, as does a white word on it; inside this class each colour takes its 800 shade, so
    every shape reads. The dark theme's 400 shade already reads and is left alone. */
 :root:not(.dark) .badge-ink {

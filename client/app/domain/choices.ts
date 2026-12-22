@@ -15,28 +15,18 @@ export interface ChoicePart {
   hit: boolean;
 }
 
-// A heading or a separator of a list, which stands among the choices and is none of them.
-function structural(item: SelectMenuItem): boolean {
-  return typeof item === "object" && item !== null && (item.type === "label" || item.type === "separator");
-}
-
-// How many choices a list holds: its headings and separators are none.
-export function choiceCount(items: readonly SelectMenuItem[]): number {
-  return items.filter((item) => !structural(item)).length;
-}
-
 // Whether a list searches.
 export function searchesChoices(items: readonly SelectMenuItem[]): boolean {
-  return choiceCount(items) > SEARCH_ABOVE;
+  return items.length > SEARCH_ABOVE;
 }
 
 // The words a choice shows: a plain value is its own label.
-export function choiceLabel(item: SelectMenuItem, labelKey = "label"): string {
+export function choiceLabel(item: SelectMenuItem): string {
   if (typeof item !== "object" || item === null) {
     return item === undefined ? "" : String(item);
   }
 
-  const label = (item as Record<string, unknown>)[labelKey];
+  const label = (item as Record<string, unknown>).label;
 
   return typeof label === "string" ? label : "";
 }
@@ -44,22 +34,18 @@ export function choiceLabel(item: SelectMenuItem, labelKey = "label"): string {
 // The words of the choice holding the value, read from the whole list so a search that narrows the
 // chosen choice away leaves the control naming it; none where no choice holds the value. A choice's
 // value is its field under the value key, or the choice itself where no key is given.
-export function chosenLabel(items: readonly SelectMenuItem[], value: unknown, valueKey?: string, labelKey = "label"): string | undefined {
+export function chosenLabel(items: readonly SelectMenuItem[], value: unknown, valueKey?: string): string | undefined {
   if (value === undefined || value === null) {
     return undefined;
   }
 
   const chosen = items.find((item) => {
-    if (structural(item)) {
-      return false;
-    }
-
     const own = valueKey !== undefined && typeof item === "object" && item !== null ? (item as Record<string, unknown>)[valueKey] : item;
 
     return own === value;
   });
 
-  return chosen === undefined ? undefined : choiceLabel(chosen, labelKey);
+  return chosen === undefined ? undefined : choiceLabel(chosen);
 }
 
 // Every place the phrase stands in the text, letter case folded, as [start, end) pairs in order.
@@ -80,14 +66,13 @@ function hits(text: string, words: string, locale: string | undefined): [number,
   return found;
 }
 
-// The choices whose words hold the phrase, in the order they came; every choice for no words. A
-// heading and a separator stand among a narrowed list no more.
-export function narrowChoices(items: readonly SelectMenuItem[], words: string, labelKey = "label", locale?: string): SelectMenuItem[] {
+// The choices whose words hold the phrase, in the order they came; every choice for no words.
+export function narrowChoices(items: readonly SelectMenuItem[], words: string, locale?: string): SelectMenuItem[] {
   if (words.trim() === "") {
     return [...items];
   }
 
-  return items.filter((item) => !structural(item) && hits(choiceLabel(item, labelKey), words, locale).length > 0);
+  return items.filter((item) => hits(choiceLabel(item), words, locale).length > 0);
 }
 
 // A choice's words cut into the pieces the list draws, each saying whether it is a hit.

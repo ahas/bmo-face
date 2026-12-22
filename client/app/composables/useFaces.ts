@@ -70,5 +70,5 @@ export function useFaces() {
   });
   onBeforeUnmount(() => saves?.close());
 
-  return { document, failed, load };
+  return { document, failed };
 }

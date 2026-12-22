@@ -249,8 +249,6 @@ common:
     decrease: 減らす
     increase: 増やす
     more_notices: "ほかに {n} 件の通知"
-  error:
-    choices_find_failed: 検索できませんでした
   placeholder:
     search: 検索
   status:

@@ -53,8 +53,7 @@ export default defineNuxtConfig({
           { target: `${process.env.BMO_FACE_DEV_API ?? "http://127.0.0.1:3218"}/bmo-face/${part}`, changeOrigin: false }
         ])
       )
-    },
-    vite: { server: { allowedHosts: ["dev.example.test"] } }
+    }
   },
   // Four packs holding the same keys, one to a locale under `i18n/locales/`: every word the face
   // shows is a key into them. The standalone screens speak Korean; the console bundle carries all four.

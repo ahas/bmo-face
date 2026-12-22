@@ -249,8 +249,6 @@ common:
     decrease: Decrease
     increase: Increase
     more_notices: "{n} more notices"
-  error:
-    choices_find_failed: Couldn't search
   placeholder:
     search: Search
   status:

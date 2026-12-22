@@ -97,17 +97,6 @@ export function clippedAt(x: number, y: number): Clipped | null {
   return line === null || line.closest(TOOLTIP_MARKS) !== null ? null : cutLine(line);
 }
 
-// The cut line the element stands in, if it stands in one.
-export function clippedOf(element: Element): Clipped | null {
-  if (element.closest(TOOLTIP_MARKS) !== null) {
-    return null;
-  }
-
-  const line = lineOf(element);
-
-  return line === null ? null : cutLine(line);
-}
-
 // The first cut line inside something the keyboard has focused.
 export function clippedWithin(root: Element): Clipped | null {
   if (root.closest(TOOLTIP_MARKS) !== null) {

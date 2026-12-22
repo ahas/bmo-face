@@ -14,19 +14,12 @@ test("a list searches above seven choices and never at seven or fewer", () => {
   expect(searchesChoices(choices(32))).toBe(true);
 });
 
-test("a heading and a separator are counted as no choice", () => {
-  const items = [{ type: "label" as const, label: "Group" }, ...choices(7), { type: "separator" as const }];
-
-  expect(searchesChoices(items)).toBe(false);
-});
-
 test("a list is narrowed to the labels holding the typed phrase, letter case folded", () => {
   const items = [{ label: "Happy", value: "happy" }, { label: "Sad", value: "sad" }, { label: "unhappy", value: "unhappy" }, "HAPPENING"];
 
   expect(narrowChoices(items, "  ")).toEqual(items);
   expect(narrowChoices(items, "hap")).toEqual([items[0], items[2], "HAPPENING"]);
   expect(narrowChoices(items, "happy u")).toEqual([]);
-  expect(narrowChoices([{ type: "label", label: "Happy" }, ...items], "happy")).toEqual([items[0], items[2]]);
 });
 
 test("a label is cut where the phrase stands, every place it stands", () => {
@@ -44,7 +37,7 @@ test("a label is cut where the phrase stands, every place it stands", () => {
 });
 
 test("the chosen choice is named from the whole list, whatever the search narrowed it to", () => {
-  const items = [{ type: "label" as const, label: "Group" }, { label: "Happy", value: "happy" }, { label: "Sad", value: 0 }, "Plain"];
+  const items = [{ label: "Happy", value: "happy" }, { label: "Sad", value: 0 }, "Plain"];
 
   expect(chosenLabel(items, "happy", "value")).toBe("Happy");
   expect(chosenLabel(items, 0, "value")).toBe("Sad");

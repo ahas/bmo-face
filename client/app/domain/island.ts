@@ -13,7 +13,7 @@ export type IslandTone = "info" | "success" | "warning" | "error";
 // A press offered inside the island. A question's two answers are such presses.
 export interface IslandAction {
   label: string;
-  tone?: "neutral" | "primary" | "error";
+  tone: "neutral" | "error";
   press: () => void | Promise<void>;
 }
 
@@ -31,30 +31,20 @@ export interface IslandMessage {
   // A question holds the island until it is answered: its words are not a press, and only its two
   // actions and the back gesture end it.
   question: boolean;
-  // Whether the back gesture takes this question back. It does, except for a question asked while
-  // the page is already being left: that question is holding a navigation, which moves the history
-  // itself.
-  back: boolean;
 }
 
 // What a caller writes. Everything but the words has a default, so the common case is one line.
 export interface IslandSaid {
   key?: string;
   tone?: IslandTone;
-  icon?: string;
   title: string;
   description?: string | null;
-  duration?: number | null;
 }
 
 export interface IslandAsked {
   title: string;
-  description?: string | null;
   // The word on the button that goes through with it. It names the action alone.
   confirm: string;
-  cancel?: string;
-  tone?: IslandTone;
-  back?: boolean;
 }
 
 export interface IslandState {
@@ -100,34 +90,30 @@ export function messageOf(said: IslandSaid): IslandMessage {
   return {
     key: said.key ?? `island:${counted}`,
     tone,
-    icon: said.icon ?? TONE_ICONS[tone],
+    icon: TONE_ICONS[tone],
     title: said.title,
     description: said.description ?? null,
     actions: [],
-    duration: said.duration === undefined ? TONE_MS[tone] : said.duration,
-    question: false,
-    back: false
+    duration: TONE_MS[tone],
+    question: false
   };
 }
 
 export function questionOf(t: Translate, asked: IslandAsked, answer: (taken: boolean) => void): IslandMessage {
-  const tone = asked.tone ?? "warning";
-
   counted += 1;
 
   return {
     key: `island:${counted}`,
-    tone,
-    icon: TONE_ICONS[tone],
+    tone: "warning",
+    icon: TONE_ICONS.warning,
     title: asked.title,
-    description: asked.description ?? null,
+    description: null,
     actions: [
-      { label: asked.cancel ?? t("common.action.cancel"), tone: "neutral", press: () => answer(false) },
-      { label: asked.confirm, tone: tone === "error" || tone === "warning" ? "error" : "primary", press: () => answer(true) }
+      { label: t("common.action.cancel"), tone: "neutral", press: () => answer(false) },
+      { label: asked.confirm, tone: "error", press: () => answer(true) }
     ],
     duration: null,
-    question: true,
-    back: asked.back ?? true
+    question: true
   };
 }
 
