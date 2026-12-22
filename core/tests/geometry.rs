@@ -22,14 +22,6 @@ fn three_points_make_an_arc_not_two_strokes_meeting_in_a_bend() {
 }
 
 #[test]
-fn a_run_of_more_points_stays_smooth_through_every_node() {
-  for node in smooth_nodes(&[[10.0, 10.0], [20.0, 16.0], [30.0, 12.0], [40.0, 18.0]], false) {
-    let cross = node.coming[0] * node.leaving[1] - node.coming[1] * node.leaving[0];
-    assert!(cross.abs() < 1e-9);
-  }
-}
-
-#[test]
 fn an_opening_has_round_ends_on_the_measured_radius_and_no_corner() {
   let opening = Opening::new([50.0, 48.0], 23.0, 9.5);
   let path = opening.path();

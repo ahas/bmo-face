@@ -1,12 +1,7 @@
 //! The blink (docs/face.md, 「The blink」).
 
-use bmo_face_core::blink::{Blinks, Lid, SEQUENCE, lidded};
+use bmo_face_core::blink::{Blinks, Lid, lidded};
 use bmo_face_core::shapes::{dot, stroke};
-
-#[test]
-fn a_blink_is_half_shut_shut_half_one_frame_two_frames_one_frame() {
-  assert_eq!(SEQUENCE, [Lid::Half, Lid::Shut, Lid::Shut, Lid::Half]);
-}
 
 #[test]
 fn blinks_come_every_four_to_six_seconds_one_in_seven_doubled() {

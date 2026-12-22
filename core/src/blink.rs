@@ -17,7 +17,7 @@ pub enum Lid {
 }
 
 /// One blink, frame by frame.
-pub const SEQUENCE: [Lid; 4] = [Lid::Half, Lid::Shut, Lid::Shut, Lid::Half];
+const SEQUENCE: [Lid; 4] = [Lid::Half, Lid::Shut, Lid::Shut, Lid::Half];
 
 /// How many frames lie between one blink's start and the next's: four to six seconds.
 const INTERVAL: (i64, i64) = (96, 144);

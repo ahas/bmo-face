@@ -250,9 +250,8 @@ pub fn document() -> Document {
   }
 }
 
-/// The default talking set, as a document carried from an older form takes it where its own does not
-/// carry.
-pub fn talk() -> Talk {
+/// The default talking set.
+fn talk() -> Talk {
   Talk {
     anchors: anchors(),
     tuning: Tuning::default(),

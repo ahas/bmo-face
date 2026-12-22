@@ -5,8 +5,8 @@ use std::path::PathBuf;
 use std::sync::{Mutex, OnceLock};
 
 use bmo_face_core::check::{Refusal, check};
+use bmo_face_core::complete::completed;
 use bmo_face_core::json::{number, same};
-use bmo_face_core::migrate::migrate;
 use serde_json::{Value, json};
 use tokio::sync::broadcast;
 
@@ -19,7 +19,7 @@ pub const FACES_FILE: &str = "faces.json";
 pub enum Preparation {
   Created,
   Default,
-  Upgraded,
+  Completed,
   Kept,
 }
 
@@ -65,9 +65,9 @@ impl FaceStore {
   }
 
   /// Makes the stored document one the check passes, before anything is served: the default where
-  /// there is none or none was ever saved, and an older form carried into this one with its version
-  /// unchanged. A document that does not read, or that the check still refuses, is left as it stands and
-  /// refused, naming the file and why.
+  /// there is none or none was ever saved, and what a saved one lacks taken from the default with its
+  /// version unchanged. A document that does not read, or that the check still refuses, is left as it
+  /// stands and refused, naming the file and why.
   pub fn prepare(&self) -> Result<Preparation, String> {
     let refused = |why: &str| format!("{} {why}; it is left as it stands", self.path.display());
     let stored = match std::fs::read_to_string(&self.path) {
@@ -93,14 +93,14 @@ impl FaceStore {
       return Ok(Preparation::Default);
     }
 
-    let mut document = checked(&migrate(&parsed))
+    let mut document = checked(&completed(&parsed))
       .map_err(|refusal| refused(&format!("is refused by the check ({})", refusal.describe())))?;
     document["savedAt"] = number(saved_at);
     if same(&parsed, &document) {
       return Ok(Preparation::Kept);
     }
     self.put(&document).map_err(|fault| self.unwritten(&fault))?;
-    Ok(Preparation::Upgraded)
+    Ok(Preparation::Completed)
   }
 
   fn unwritten(&self, fault: &std::io::Error) -> String {
@@ -167,21 +167,17 @@ mod tests {
   }
 
   #[test]
-  fn a_saved_document_of_an_older_form_is_carried_with_its_version_kept() {
-    let old = json!({
-      "colors": { "body": "#58bfae", "screen": "#c9f0cf", "ink": "#1f3b35", "cheek": "#f4a3b4" },
-      "faces": { "idle": { "eyes": [{ "shape": "ellipse", "cx": 33, "cy": 30, "rx": 3.2, "ry": 3.8, "filled": true, "width": 1 }] } },
-      "mouths": [[], []],
-      "savedAt": 1700,
-    });
-    let (dir, store) = store(Some(&old.to_string()));
-    assert_eq!(store.prepare().unwrap(), Preparation::Upgraded);
+  fn a_saved_document_lacking_a_face_is_completed_with_its_version_kept() {
+    let mut lacking = default_document().clone();
+    lacking["savedAt"] = json!(1700);
+    lacking["colors"]["ink"] = json!("#010203");
+    lacking["faces"].as_object_mut().unwrap().shift_remove("idle");
+    let (dir, store) = store(Some(&lacking.to_string()));
+    assert_eq!(store.prepare().unwrap(), Preparation::Completed);
     let written = stored(&dir);
     assert_eq!(written["savedAt"], 1700);
-    assert_eq!(written["form"], 3);
-    assert_eq!(written["colors"]["ink"], "#1f3b35");
-    assert_eq!(written["faces"]["idle"]["eyes"]["left"][0]["nodes"].as_array().unwrap().len(), 4);
-    assert_eq!(written["talk"], default_document()["talk"]);
+    assert_eq!(written["colors"]["ink"], "#010203");
+    assert_eq!(written["faces"]["idle"], default_document()["faces"]["idle"]);
     assert_eq!(store.prepare().unwrap(), Preparation::Kept);
   }
 

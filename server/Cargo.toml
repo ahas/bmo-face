@@ -16,7 +16,7 @@ name = "bmo-face"
 path = "src/main.rs"
 
 [dependencies]
-# The face's core: the expression document's check, its carrying from older forms and its default.
+# The face's core: the expression document's check, its completing and its default.
 bmo-face-core = { path = "../core" }
 # The console face the console plugin contract asks of a service: its manifest, its bundle's files, its
 # words and their guard, served by bmo-chat's shared crate.

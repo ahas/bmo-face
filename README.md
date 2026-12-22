@@ -12,7 +12,7 @@ listener stream, which carries every briefing with its emotion and BMO's presenc
 
 | Folder | Holds |
 |---|---|
-| `core/` | the face's core, a Rust crate: the expression document's check and its carrying from older forms, the eye and talking mouth sets, the geometry, the blend and the drivers of the held clock, with its tests under `tests/` and the old documents it carries under `tests/fixtures/` |
+| `core/` | the face's core, a Rust crate: the expression document's check and its completion from the default, the eye and talking mouth sets, the geometry, the blend and the drivers of the held clock, with its tests under `tests/` |
 | `client/` | the screen, a Bun project of its own: the Nuxt display and editor on `@nuxt/ui`, every word it shows as a key into the Korean, English, Japanese and Simplified Chinese packs under `i18n/locales/`, the console bundle's entry under `app/console/` and its build under `scripts/`, the vendored bmo-ui release under `vendor/` and the layer's patches of the packages it pins under `patches/`, and its tests under `tests/` |
 | `deploy/` | the user unit `bmo-face.service`, which a deployment keeps, and under `system/` the native displayer's system unit and PAM service, laid down once by a person |
 | `displayer/` | the native displayer's Rust crate, on the core: the panel taken through logind and drawn on the CPU, the face server's document and the voice engine's briefings it hears, the sound it plays and its gaze socket, with its tests and their fixture under `tests/` |

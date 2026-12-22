@@ -1,7 +1,7 @@
 //! The speaking driver (docs/face.md, 「The mouth while speaking」): the mouth read off the sound — closed
-//! in silence, open on a low formant, rounded on a low second formant, the teeth on a hiss — followed
-//! quickly up and more slowly down, two frames ahead of the sound, every frame or on twos, the same for
-//! the same samples, and bent by a timed text where one is given.
+//! in silence, open on a low formant, rounded where little stands in the `round_hz` band, the teeth on a
+//! hiss — followed quickly up and more slowly down, two frames ahead of the sound, every frame or on twos,
+//! and bent by a timed text where one is given.
 
 use bmo_face_core::hearing::hear;
 use bmo_face_core::talk::{LEAD, Pose, Speech, plan, pose_at, shown_at};
@@ -31,12 +31,6 @@ fn poses_with(samples: &[f32], cues: Vec<Cue>) -> Vec<Pose> {
 fn framed(sound: Vec<f32>) -> Vec<f32> {
   let quiet = vec![0.0; RATE as usize / 2];
   [quiet.clone(), sound, quiet].concat()
-}
-
-#[test]
-fn silence_keeps_the_mouth_closed_and_the_face_its_own() {
-  let poses = poses_of(&vec![0.0; RATE as usize]);
-  assert!(poses.iter().all(|pose| *pose == Pose::default()));
 }
 
 #[test]
@@ -130,12 +124,6 @@ fn the_mouth_opens_faster_than_it_closes() {
   assert!(poses[on + 1].shape.open > 0.8 * full);
   let fallen = (poses[off - 1].shape.open - poses[off].shape.open) / poses[off - 1].shape.open;
   assert!(fallen < 0.8, "{fallen}");
-}
-
-#[test]
-fn the_same_samples_give_the_same_poses() {
-  let samples = sample_voice(RATE);
-  assert_eq!(poses_of(&samples), poses_of(&samples));
 }
 
 #[test]

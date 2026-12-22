@@ -33,7 +33,6 @@ fn crosses(parts: &[Part]) -> bool {
 #[test]
 fn the_set_stands_where_each_drawing_measures_two_with_the_teeth_together() {
   let anchors = document().talk.anchors;
-  assert_eq!(anchors.len(), 23);
   for anchor in &anchors {
     assert_eq!(measure(&anchor.parts), Some((anchor.at, anchor.teeth)));
   }

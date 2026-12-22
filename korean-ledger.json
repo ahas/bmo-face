@@ -4,7 +4,6 @@
   "client/tests/domain/expression.test.ts": 4,
   "client/tests/domain/listener.test.ts": 4,
   "client/tests/domain/served.test.ts": 1,
-  "core/src/names.rs": 1,
   "server/src/handler.rs": 5,
   "server/src/login.rs": 4,
   "server/src/pass.rs": 3,

@@ -371,9 +371,7 @@ caller, the native displayer that draws it on a machine's own panel, and the ser
 - **One JSON document** in the data root, `faces.json`, which the display reads and the editor
   writes. A server starting with none writes the default the core draws.
 - **What it holds:**
-  - `form` — `3`, the form this document is written in; a document of an older form is carried into
-    this one as the server starts (「Preparing the document」). A document that names no `form`, where
-    absent, is of form 0.
+  - `form` — `3`, the form this document is written in.
   - `colors` — the body and the screen, and the seven paints a part is drawn in: `ink` (the lines,
     eyes and outlines), `light` (the teeth and an eye's shine), `mouth` (the inside of an open mouth),
     `tongue` and `tongueLight` (the tongue's two tones), `cheek` (the blush) and `tear`. Each is a
@@ -420,8 +418,7 @@ caller, the native displayer that draws it on a machine's own panel, and the ser
   when the sound calls for its place, and the mouths between are blended from them (「The mouth while
   speaking」). No two anchors of one plane — the open mouths, or the teeth together — stand within
   0.005 of each other both ways.
-- **Where an anchor stands is measured from its drawing** when the core draws it or carries it from an
-  older form, and the editor offers the same measure: how open, the height of its closed parts over
+- **Where an anchor stands is measured from its drawing** when the core draws it, and the editor offers the same measure: how open, the height of its closed parts over
   20.2 units — the largest round O's — or nought for lips drawn as a line; how wide, its width from 6
   units at nought to 44 at one; and its teeth together where a band painted `light` inside its opening
   reaches four tenths of the opening's height. The editor may then move it anywhere.
@@ -516,45 +513,13 @@ drawings it stands between — which is where a hook would grow.
   - no document: the default is written;
   - a document never saved from the editor — `savedAt` of zero — is the default drawn into an older
     build, and is replaced by the default drawn now;
-  - a saved document holding no face for a name the default draws is given the default's face for
-    it, written in place with its version unchanged, so a face added here reaches a document saved
-    before it rather than falling back to `neutral`; colours it does not hold come from the default;
-  - a saved document of this form is given the tuning and `idle` values it lacks from the default,
-    written in place with its version unchanged;
-  - a saved document holding a face under an emotion's Korean name — `기본`, `기쁨`, `슬픔`, `놀람`,
-    `화남`, `졸림`, `폭소`, `걱정`, `아픔`, `안간힘` — has it moved to that emotion's name, in the same
-    order `neutral` to `straining`, written in place with its version unchanged; the names are English
-    alone, as the briefing carries them;
-  - a saved document of an older form is carried into this one by the core, with the default's `idle`
-    values, and written in place with its version unchanged:
-    - **form 2** talked in families of mouths, picked by chance and held on twos. Each mouth of every
-      family, in order, becomes an anchor at the place measured from its drawing (「The talking set」),
-      leaving out one the check refuses, one that draws nothing and one standing within 0.005 both ways
-      of an earlier one of its plane, up to thirty-two; where none is left, the default's anchors stand
-      instead, and the tuning is the default's. A form 2 document whose set was never edited — the
-      default's own — is carried to the default's anchors exactly, as they are measured from the same
-      drawings in the same order. Each face takes the default's `corners` for its name, and its eyes the
-      default's `voice` for its name where they draw as the default's eyes do, else a dot eye's where
-      they are filled shapes and none where they are strokes. Every drawing stays as it was drawn.
-    - **form 1** drew a face in five groups and the speaking mouth as a ladder of stages. Its `eyes`,
-      `brows` and `cheeks` become the pairs `eyes`, `brows` and `blush`: a part whose anchors stand left
-      of the screen's middle on the left, the rest on the right, and the right left out — mirrored —
-      where it draws the left reflected, whichever node each starts at and whichever way each runs. Dot
-      eyes take a reach of 2.2 across and 1.6 up and down, stroked eyes none. `mouth` and `marks` stay
-      as they are, and the stages give way to the default's talking set; the face is then carried as a
-      face of form 2 is. Every path stays as it was drawn.
-    - **form 0** drew a part as an ellipse or as a curve through points, and is carried through form 1:
-      a curve becomes a path whose nodes are those points, each smooth, its leaving handle a sixth of
-      the step from the point before it to the point after it and its coming handle that step reversed
-      — the end of an open curve standing for its own missing neighbour — so it draws as it drew; an
-      ellipse becomes four smooth nodes at the ends of its radii, each handle 4/3·(√2 − 1) ≈ 0.5523 of
-      its radius long; a filled ellipse is filled and has no line, an unfilled one a line and no fill, a
-      curve a line and a fill of the same paint when closed and filled; a part in `cheeks` is painted
-      `cheek` and every other part `ink`; a handle whose end falls outside the screen is shortened along
-      itself to the screen's edge.
-    - This carrying is the one place anything reads an older form's group names.
-  - a document that does not read, is not JSON, names no version or that the check still refuses is
-    left as it stands, and the server does not start: it names the file and why on its error output.
+  - a saved document of this form holding no face for a name the default draws is given the default's
+    face for it, written in place with its version unchanged, so a face added here reaches a document
+    saved before it rather than falling back to `neutral`; the colours, tuning and `idle` values it
+    does not hold come from the default the same way;
+  - a document that does not read, is not JSON, names no version, is a saved one of another form or
+    that the check still refuses is left as it stands, and the server does not start: it names the file
+    and why on its error output.
   - whatever preparing writes, the server says on its output which of these it was; a document
     left as it stood is not mentioned.
 - **Every open display hears a save** on a small stream of this server's own,
@@ -562,8 +527,8 @@ drawings it stands between — which is where a hook would grow.
 
 ## The face's core
 
-- **One crate, `core/`, is the face's one implementation:** the document read, checked and carried
-  from its older forms; the eye and talking sets; the geometry of a path; the blend; the hearing of a
+- **One crate, `core/`, is the face's one implementation:** the document read, checked and
+  completed from the default; the eye and talking sets; the geometry of a path; the blend; the hearing of a
   sound and a voice sampled to try it on; the drivers of speaking, blinking, changing expression and
   gazing; and which face shows. It does no I/O, keeps no
   clock and depends on no platform. The server uses it as a crate; the display and the editor use its
@@ -608,12 +573,11 @@ drawings it stands between — which is where a hook would grow.
   root's test fails while the build is not made from the core's sources as they stand. The screen
   imports it through `src/core.ts`, which instantiates it on import and types what it answers; the
   binding hands JSON text and plain numbers across and holds no logic.
-- **Tested** by its own tests, natively: the check and its refusals, the carrying of every older form
-  on the old defaults and the old fixtures, the geometry, every blend of every two default faces, the
+- **Tested** by its own tests, natively: the check and its refusals, what a document lacks taken from the default, the geometry, every blend of every two default faces, the
   hearing of silence, tones, a hiss and the sampled voice, the speaking driver's opening, closing,
   rounding, teeth and smoothing, the talking mouth never crossing itself across its whole plane and every
   lift, the anchors drawn as they stand, the eyes held within what they allow, the same samples drawing
-  the same faces, the timed text in English and Korean, the blink's sequence, rate and doubles, the
+  the same faces, the timed text in English and Korean, the blink's rate and doubles, the
   change's cuts and in-betweens, the gaze's held steps, the rest's held face, blank face and sleep at the
   document's `idle` settings, work breaking the hold, the closed mouth's smile after a spread vowel and
   its level line after a round one or under dropped corners, and a scene's every change of drawing

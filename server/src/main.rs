@@ -218,8 +218,8 @@ async fn run(served: Served) -> ExitCode {
         "bmo-face: expression document never saved from the editor; the default drawn now was written"
       )
     }
-    Ok(Preparation::Upgraded) => println!(
-      "bmo-face: expression document of the point-and-ellipse shape, or without a face the default draws; it was brought up to this shape and written with its version kept"
+    Ok(Preparation::Completed) => println!(
+      "bmo-face: expression document lacking what the default holds; it was filled in and written with its version kept"
     ),
     Err(fault) => {
       eprintln!("bmo-face: the expression document could not be prepared: {fault}");

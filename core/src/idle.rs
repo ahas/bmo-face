@@ -4,6 +4,7 @@
 
 use serde_json::{Value, json};
 
+use crate::document::Wrong;
 use crate::json::number;
 
 /// The longest either stage may wait, in seconds: a day.
@@ -25,14 +26,6 @@ impl Default for Idle {
       asleep: 1_800.0,
     }
   }
-}
-
-/// An `idle` value that is not what its declaration allows: its key, and the bounds it was held to.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Wrong {
-  pub key: &'static str,
-  pub least: f64,
-  pub most: f64,
 }
 
 impl Idle {

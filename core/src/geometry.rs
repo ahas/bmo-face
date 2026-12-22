@@ -21,6 +21,11 @@ pub fn mix(a: Point, b: Point, t: f64) -> Point {
   [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]
 }
 
+/// A share held from nought to one, to a thousandth.
+pub fn unit(value: f64) -> f64 {
+  (value.clamp(0.0, 1.0) * 1000.0).round() / 1000.0
+}
+
 pub fn length(a: Point) -> f64 {
   a[0].hypot(a[1])
 }
@@ -240,10 +245,6 @@ impl Path {
       segments: self.segments.iter().map(|segment| segment.shifted(by)).collect(),
       closed: self.closed,
     }
-  }
-
-  pub fn length(&self) -> f64 {
-    self.segments.iter().map(Cubic::length).sum()
   }
 
   /// The box the drawn path stands in.

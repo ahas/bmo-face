@@ -29,6 +29,14 @@ pub mod limits {
   pub const MAX_EYE_VOICE: f64 = 0.5;
 }
 
+/// A value that is not what its declaration allows: its key, and the bounds it was held to.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Wrong {
+  pub key: &'static str,
+  pub least: f64,
+  pub most: f64,
+}
+
 /// Whether a node's two handles stand on one line through its anchor, which the editor keeps, or move
 /// apart. The drawing reads only the handles.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

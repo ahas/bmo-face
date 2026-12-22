@@ -6,6 +6,7 @@
 
 use serde_json::{Map, Value, json};
 
+use crate::document::Wrong;
 use crate::hearing::BAND_EDGES;
 use crate::json::number;
 
@@ -232,14 +233,6 @@ impl Default for Tuning {
       on_twos: false,
     }
   }
-}
-
-/// A tuning value that is not what its declaration allows: its key, and the bounds it was held to.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Wrong {
-  pub key: &'static str,
-  pub least: f64,
-  pub most: f64,
 }
 
 impl Tuning {

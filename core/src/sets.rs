@@ -1,7 +1,7 @@
-//! The eye set and the talking mouth set (docs/expressions.md, 「The eye set」 and 「The talking mouth
-//! set」): the shapes the animation draws, redrawn clean at the sizes measured on it, in the screen's
-//! units. Each set is a list of entries; a shape added to one is one more entry, and nothing that draws
-//! or drives the face changes with it.
+//! The eye set and the talking mouth set (docs/expressions.md, 「The eye set」 and 「The talking set」): the
+//! shapes the animation draws, redrawn clean at the sizes measured on it, in the screen's units. Each set
+//! is a list of entries; a shape added to one is one more entry, and nothing that draws or drives the face
+//! changes with it.
 
 use crate::document::{Anchor, EyeVoice, Kind, Line, Node, Paint, Part};
 use crate::geometry::{Point, add};
@@ -367,7 +367,7 @@ pub fn anchors() -> Vec<Anchor> {
 }
 
 /// A drawing of the talking set at the place measured from it.
-pub fn anchor(parts: Vec<Part>) -> Anchor {
+fn anchor(parts: Vec<Part>) -> Anchor {
   let (at, teeth) = measure(&parts).expect("a drawing of the set draws something");
   Anchor { at, teeth, parts }
 }

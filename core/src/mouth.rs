@@ -8,7 +8,7 @@
 
 use crate::blend::blend_lists;
 use crate::document::{Anchor, Paint, Part};
-use crate::geometry::{Bounds, Cubic, Path, Point, add, scale, sub};
+use crate::geometry::{Bounds, Cubic, Path, Point, add, scale, sub, unit};
 use crate::shapes::{STROKE, smooth_nodes, stroke};
 
 /// The height of a mouth fully open and the widths of the narrowest and the widest mouth, in screen
@@ -55,7 +55,6 @@ pub fn measure(parts: &[Part]) -> Option<(Point, bool)> {
       opening.height() > 0.0 && reach >= TEETH_TOGETHER * opening.height()
     })
   });
-  let unit = |value: f64| (value.clamp(0.0, 1.0) * 1000.0).round() / 1000.0;
   Some(([unit(open), unit(spread)], teeth))
 }
 

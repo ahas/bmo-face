@@ -1,12 +1,13 @@
 //! The speaking driver (docs/face.md, 「The mouth while speaking」 and 「The eyes while speaking」): what
 //! the face does at each frame of a sound, read from what is heard there, planned once over the whole
-//! sound before it plays. The level opens the mouth, the first formant opens it further, a low second
-//! formant rounds it, a hiss shows the teeth and an open voiced sound the tongue; a timed text bends it
+//! sound before it plays. The level opens the mouth, the first formant opens it further, little sound
+//! in the `round_hz` band rounds it, a hiss shows the teeth and an open voiced sound the tongue; a timed text bends it
 //! toward round or wide where one is given. Each of these follows its aim with a light smoothing, quick to
 //! rise and slower to fall, and the eyes follow the level, its sharp starts, its long loud stretches and
 //! its hiss. The same sound gives the same face: nothing is drawn by chance.
 
 use crate::clock::{FPS, ON_TWOS};
+use crate::geometry::unit;
 use crate::hearing::{Heard, decibels};
 use crate::mouth::Shape;
 use crate::text::{Cue, Voice, voice_at};
@@ -64,7 +65,6 @@ pub struct Pose {
 impl Pose {
   /// The pose to a thousandth, so two frames that would draw alike are equal.
   fn settled(self) -> Pose {
-    let unit = |value: f64| (value.clamp(0.0, 1.0) * 1000.0).round() / 1000.0;
     let shape = |shape: Shape| Shape {
       open: unit(shape.open),
       round: unit(shape.round),
