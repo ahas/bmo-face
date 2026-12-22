@@ -60,10 +60,10 @@ import { SCREEN } from "#faces";
 import { partsDrawing } from "#core";
 
 import { paintAttributes, pathData } from "~/domain/draw";
-import { handlesOf, moveHandle, reachOf } from "~/domain/edit";
+import { handlesOf, moveHandle, reachOf } from "~/domain/part";
 
 import type { FaceColors, Part, Point } from "#faces";
-import type { Handle, HandleAt } from "~/domain/edit";
+import type { Handle, HandleAt } from "~/domain/part";
 
 // The canvas the editor draws on (docs/face.md, 「The editor」): the screen at the display's own
 // proportions, the parts being edited in their own paints with a handle on every anchor and on the

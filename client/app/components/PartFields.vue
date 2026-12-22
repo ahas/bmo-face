@@ -90,7 +90,7 @@
 import { LIMITS, PAINTS } from "#faces";
 
 import ChoiceSelect from "~/components/ChoiceSelect.vue";
-import { addNode, moveHandle, removeNode, setClosed, setSmooth } from "~/domain/edit";
+import { addNode, moveHandle, removeNode, setClosed, setSmooth } from "~/domain/part";
 
 import type { Paint, Part, Point } from "#faces";
 

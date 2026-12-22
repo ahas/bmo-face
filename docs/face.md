@@ -1243,8 +1243,7 @@ is named, and the gaze socket's lines.
     placeholders and markup. Every word the screens show stands under `face` there, beside the
     `common.*` words a console answers itself, so the standalone screens and the bundle read the
     packs by the same keys, and the bundle speaks the console's own locale. The standalone screens
-    speak Korean. The component library's own words are those of the screen's locale, where the library has
-    none for it, Korean.
+    speak Korean, the component library's own words among them.
 - **Tested:** the crate's test reads the manifest the server answers through the console face's
   reading, run on the release this repository vendors, and its contract tests ask the screens' calls
   without the credential, without a role and with one, and a server with no credential and one with

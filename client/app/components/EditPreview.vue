@@ -27,7 +27,7 @@
 import { FACTS, hear, poses, sampleVoice } from "#core";
 import { faceFor, FALLBACK_FACE } from "#faces";
 
-import { AUDIO_RATE } from "~/composables/useSpeaker";
+import { AUDIO_RATE, soundStart, startSound, stopSound } from "~/domain/playback";
 
 import type { Heard, Pose } from "#core";
 import type { FaceDocument, FaceName, Part } from "#faces";
@@ -48,8 +48,6 @@ const props = defineProps<{
 const { t } = useI18n();
 
 const AXES = [0, 1] as const;
-/** How many frames the first drawing waits after the sound is ready, so its own frame is not already past. */
-const SETTLE_FRAMES = 1;
 
 const shown = computed<FaceDocument>(() => {
   if (props.mouth === null) {
@@ -100,16 +98,10 @@ async function speak(buffer: AudioBuffer): Promise<void> {
   heard.value = hear(buffer.getChannelData(0), buffer.sampleRate);
   planned.value = poses(heard.value, props.document.talk.tuning);
 
-  const start = clock.frame() + SETTLE_FRAMES + FACTS.lead;
-  const heardIn = (clock.timeOf(start) - performance.now()) / 1000;
-  const latency = output.outputLatency || output.baseLatency || 0;
+  const { frame: start, heardIn } = soundStart(clock);
 
   tell((scene) => scene.speak({ heard: heard.value }, props.face, start));
-  source = output.createBufferSource();
-  source.buffer = buffer;
-  source.connect(output.destination);
-  source.onended = () => finish(which);
-  source.start(output.currentTime + Math.max(0, heardIn - latency));
+  source = startSound(output, buffer, heardIn, () => finish(which));
   speaking.value = true;
   follow(start);
 }
@@ -131,12 +123,7 @@ function finish(which: number): void {
     return;
   }
 
-  try {
-    source?.stop();
-  } catch {
-    // It had already ended.
-  }
-
+  stopSound(source);
   source = null;
   speaking.value = false;
   shownFrame.value = null;

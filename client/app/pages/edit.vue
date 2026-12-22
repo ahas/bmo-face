@@ -103,28 +103,7 @@
         </p>
       </template>
       <template #body>
-        <template v-if="edited">
-          <ElementFields :document="edited" :target="target" v-on="elementHandlers" />
-          <USeparator />
-          <PartFields
-            :part="chosenPart"
-            :empty="layer.length === 0"
-            :chosen-node="chosenNode"
-            :inside="outline !== null"
-            @change="changePart"
-            @choose-node="(node) => (chosenNode = node)"
-            @enter="enter"
-            @leave="leave"
-          />
-          <USeparator />
-          <EditPreview :document="edited" :face="previewFace" :mouth="previewMouth" />
-          <template v-if="tab === 'talk'">
-            <USeparator />
-            <TuningFields :tuning="edited.talk.tuning" @change="changeTuning" />
-            <USeparator />
-            <RestFields :document="edited" @change="changeRest" />
-          </template>
-        </template>
+        <EditFields v-if="fields" v-bind="fields" v-on="fieldHandlers" />
         <USkeleton v-else-if="!loadFailed" class="edit-preview-skeleton" role="status" :aria-label="t('face.edit.preview.title')" />
         <p v-else class="text-base text-error">{{ t("face.edit.error.load_failed") }}</p>
       </template>
@@ -138,62 +117,35 @@
       </AppTooltip>
     </template>
     <template #body>
-      <div v-if="edited" class="edit-drawer-fields flex flex-col gap-4">
-        <ElementFields :document="edited" :target="target" v-on="elementHandlers" />
-        <USeparator />
-        <PartFields
-          :part="chosenPart"
-          :empty="layer.length === 0"
-          :chosen-node="chosenNode"
-          :inside="outline !== null"
-          @change="changePart"
-          @choose-node="(node) => (chosenNode = node)"
-          @enter="enter"
-          @leave="leave"
-        />
-        <USeparator />
-        <EditPreview :document="edited" :face="previewFace" :mouth="previewMouth" />
-        <template v-if="tab === 'talk'">
-          <USeparator />
-          <TuningFields :tuning="edited.talk.tuning" @change="changeTuning" />
-          <USeparator />
-          <RestFields :document="edited" @change="changeRest" />
-        </template>
+      <div v-if="fields" class="edit-drawer-fields flex flex-col gap-4">
+        <EditFields v-bind="fields" v-on="fieldHandlers" />
       </div>
     </template>
   </UDrawer>
 </template>
 
 <script setup lang="ts">
+import { newPart } from "#core";
 import { ELEMENTS, faceFor, FACE_NAMES, FALLBACK_FACE, LIMITS, SIDES } from "#faces";
 
 import ChoiceSelect from "~/components/ChoiceSelect.vue";
 import CreateButton from "~/components/CreateButton.vue";
 import {
   addAnchor,
-  addInside,
   faceParts,
   isMirrored,
   isPair,
-  newPart,
   partsOf,
-  placeMeasured,
   removeAnchor,
-  setAnchorPlace,
-  setAnchorTeeth,
-  setCorners,
-  setEyeVoice,
-  setMirrored,
-  setReach,
-  setRestMinutes,
-  setTuning,
   withParts,
 } from "~/domain/edit";
 import { useBackClose } from "~/domain/layers";
+import { addInside } from "~/domain/part";
 
 import type { DropdownMenuItem } from "@nuxt/ui";
-import type { Element, EyeVoice, FaceDocument, FaceName, Part, PairElement, Point, Side, Tuning } from "#faces";
-import type { EditTarget, NewInside, NewPart, RestStage } from "~/domain/edit";
+import type { NewInside, NewPart } from "#core";
+import type { Element, FaceDocument, FaceName, Part, Side } from "#faces";
+import type { EditTarget } from "~/domain/edit";
 import type { EditorRoad } from "~/composables/useEditor";
 
 // The expression editor (docs/face.md, 「The editor」): one side of one face's element, or one anchor of
@@ -337,8 +289,12 @@ const others = computed<Part[]>(() => {
 
   return [...faceParts(shown, except), ...siblings];
 });
-const previewFace = computed<FaceName>(() => (tab.value === "faces" ? face.value : FALLBACK_FACE));
-const previewMouth = computed<Part[] | null>(() => (tab.value === "talk" ? parts.value : null));
+// What the side panel's and the drawer's fields are handed.
+const fields = computed(() =>
+  edited.value === null
+    ? null
+    : { document: edited.value, target: target.value, part: chosenPart.value, empty: layer.value.length === 0, chosenNode: chosenNode.value, inside: outline.value !== null },
+);
 
 // A mirrored right side is not edited on its own: the left is.
 watch(mirrored, (now) => {
@@ -454,35 +410,13 @@ function dropAnchor(): void {
   }
 }
 
-// What the element's own fields change: a pair's mirroring, the eyes' reach and answer to the voice, a
-// face's corners, and an anchor's place, its teeth and its measure.
-function applyChange(change: (document: FaceDocument) => FaceDocument): void {
-  if (edited.value !== null) {
-    edited.value = change(edited.value);
-  }
-}
-
-const elementHandlers = {
-  mirror: (mirror: boolean) => {
-    if (tab.value === "faces" && isPair(element.value)) {
-      applyChange((document) => setMirrored(document, face.value, element.value as PairElement, mirror));
-    }
-  },
-  reach: (reach: Point) => applyChange((document) => setReach(document, face.value, reach)),
-  voice: (voice: EyeVoice) => applyChange((document) => setEyeVoice(document, face.value, voice)),
-  corners: (corners: number) => applyChange((document) => setCorners(document, face.value, corners)),
-  place: (at: Point) => applyChange((document) => setAnchorPlace(document, anchor.value, at)),
-  teeth: (teeth: boolean) => applyChange((document) => setAnchorTeeth(document, anchor.value, teeth)),
-  measure: () => applyChange((document) => placeMeasured(document, anchor.value)),
+const fieldHandlers = {
+  "update:document": (document: FaceDocument) => (edited.value = document),
+  changePart,
+  chooseNode: (node: number | null) => (chosenNode.value = node),
+  enter,
+  leave,
 };
-
-function changeTuning(key: string, value: Tuning[string]): void {
-  applyChange((document) => setTuning(document, key, value));
-}
-
-function changeRest(stage: RestStage, minutes: number): void {
-  applyChange((document) => setRestMinutes(document, stage, minutes));
-}
 
 useHead({ title: () => t("face.edit.title") });
 </script>

@@ -1,6 +1,7 @@
-import { FACTS, hear } from "#core";
+import { hear } from "#core";
 
 import { isFresh } from "~/domain/listener";
+import { AUDIO_RATE, soundStart, startSound, stopSound } from "~/domain/playback";
 
 import type { FaceScene } from "#core";
 import type { HeldClock } from "~/composables/useFaceScene";
@@ -17,11 +18,6 @@ export interface SceneTeller {
   clock: HeldClock;
   tell: (what: (scene: FaceScene, frame: number) => void) => void;
 }
-
-/** How many frames the first drawing waits after a sound is decoded, so its own frame is not already past. */
-const SETTLE_FRAMES = 1;
-/** The rate the page's audio is opened at: the voice's Opus is coded at it, so every display hears the same samples. */
-export const AUDIO_RATE = 48_000;
 
 export function useSpeaker(options: { token: Ref<string | null>; silent: boolean; face: SceneTeller }) {
   const speaking = ref<HeardBriefing | null>(null);
@@ -52,12 +48,7 @@ export function useSpeaker(options: { token: Ref<string | null>; silent: boolean
       ending = null;
     }
 
-    try {
-      source?.stop();
-    } catch {
-      // It had already ended.
-    }
-
+    stopSound(source);
     source = null;
     speaking.value = null;
     options.face.tell((scene, frame) => scene.stop(frame));
@@ -92,10 +83,7 @@ export function useSpeaker(options: { token: Ref<string | null>; silent: boolean
     }
 
     const heardFrames = hear(buffer.getChannelData(0), buffer.sampleRate);
-    const { clock } = options.face;
-    // The first drawing shows a frame from now; the sound is heard the lead after it.
-    const heard = clock.frame() + SETTLE_FRAMES + FACTS.lead;
-    const heardIn = (clock.timeOf(heard) - performance.now()) / 1000;
+    const { frame: heard, heardIn } = soundStart(options.face.clock);
 
     speaking.value = briefing;
     options.face.tell((scene) => scene.speak({ heard: heardFrames }, briefing.emotion ?? scene.faceAt(heard), heard));
@@ -106,14 +94,7 @@ export function useSpeaker(options: { token: Ref<string | null>; silent: boolean
       return;
     }
 
-    // What the browser says its output path delays the sound by, taken off its start.
-    const latency = context.outputLatency || context.baseLatency || 0;
-
-    source = context.createBufferSource();
-    source.buffer = buffer;
-    source.connect(context.destination);
-    source.onended = () => finish(which);
-    source.start(context.currentTime + Math.max(0, heardIn - latency));
+    source = startSound(context, buffer, heardIn, () => finish(which));
   }
 
   /** Stops what is playing; the same as the sound running out. */
