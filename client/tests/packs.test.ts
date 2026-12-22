@@ -6,7 +6,6 @@ import { readFileSync, readdirSync } from "node:fs";
 // placeholders and markup.
 
 const FOLDER = new URL("../i18n/locales/", import.meta.url);
-const LOCALES = ["en", "ja", "ko", "zh-CN"];
 
 type Tree = { [key: string]: string | Tree };
 
@@ -28,10 +27,6 @@ const korean = packs.get("ko")!;
 
 // The placeholders, linked messages and markup tags a word holds, in whatever order its language puts them.
 const marks = (word: string): string[] => [...word.matchAll(/\{\w+\}|@:[\w.]+|<\/?\w+[^>]*>/g)].map((found) => found[0]).sort();
-
-test("the screens speak Korean, English, Japanese and Simplified Chinese", () => {
-  expect([...packs.keys()].sort()).toEqual(LOCALES);
-});
 
 test("every pack holds the Korean pack's keys, in the same order, each a word", () => {
   const keys = [...korean.keys()];

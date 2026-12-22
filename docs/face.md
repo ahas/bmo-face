@@ -1068,9 +1068,7 @@ is named, and the gaze socket's lines.
   - an empty list says whether nothing matched or nothing is there, in the pack's words;
   - the control names the chosen choice from the whole list, so a search that leaves it out of the
     opened list never turns the control's words into the raw value;
-  - the list opens against the control's leading edge;
-  - a browser test opens the editor's face list on the generated screen, searches it and chooses
-    from it.
+  - the list opens against the control's leading edge.
 - **Every tooltip is one component.** A screen gives it the words and whether a press on what it
   stands on does something else; how it opens, how wide it grows and how a finger reaches it are the
   component's. On a touch screen a held finger opens it and the lift presses nothing, and the next
@@ -1086,8 +1084,7 @@ is named, and the gaze socket's lines.
   a narrower one does. Text that fits carries none, and a line that already has a tooltip of its own
   is left to that tooltip.
 - **The theme's colours are measured.** Every badge's words read at 4.5:1 and the focus ring at
-  3:1 against every surface they are drawn on, in every theme and every badge shape, and a browser
-  test keeps the measurement.
+  3:1 against every surface they are drawn on, in every theme and every badge shape.
 
 ## The server
 
@@ -1127,8 +1124,8 @@ is named, and the gaze socket's lines.
   install writes, read by a dotenv reader where it stands, none where it does not, and a file that does
   not read stops the binary with a sentence. A variable set in the environment stands over the file's
   line, an empty one as none.
-- **Three commands answer from the same settings and serve nothing:** `bmo-face address` prints the
-  loopback address under the base path the server listens at; `bmo-face health` asks the server there for
+- **Two commands answer from the same settings and serve nothing:** `bmo-face health` asks the server, at
+  its loopback address under the base path it listens at, for
   `/api/faces` and its screen, and ends 0 only where both answer a success and the screen holds HTML;
   `bmo-face console-reach` prints the console probe's reach as one JSON object, `address`,
   `consoleToken`, the settings' `BMO_FACE_TOKEN`, refused where they name none, and `token`, a value made

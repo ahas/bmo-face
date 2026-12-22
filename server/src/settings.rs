@@ -1,6 +1,6 @@
 //! The server's settings (docs/face.md, 「The server」): each named by its process's environment, else by
 //! the environment file the install writes under the data root, `env/face.env`, read by a dotenv reader.
-//! The server, `bmo-face address`, `bmo-face health` and `bmo-face console-reach` read the same two, so a
+//! The server, `bmo-face health` and `bmo-face console-reach` read the same two, so a
 //! command run outside the unit finds the server where the unit started it.
 
 use std::collections::HashMap;

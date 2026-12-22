@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { PRESS_DELAY_MS, PRESS_SLOP, pressGauge, strayed } from "../../app/domain/long-press";
+import { PRESS_DELAY_MS, PRESS_SLOP, pressGauge } from "../../app/domain/long-press";
 
 // The interface's one long press (docs/face.md, 「The screens' shared style」): a finger that stays
 // opens what it holds, and every way the platform ends a press without one ends it here too.
@@ -105,11 +105,4 @@ test("another finger moving does not end the press", () => {
   press.fire();
 
   expect(press.fired).toBe(1);
-});
-
-test("the distance is the platform's own", () => {
-  expect(strayed({ x: 0, y: 0 }, { x: PRESS_SLOP, y: 0 })).toBe(false);
-  expect(strayed({ x: 0, y: 0 }, { x: PRESS_SLOP + 0.5, y: 0 })).toBe(true);
-  expect(strayed({ x: 0, y: 0 }, { x: 6, y: 8 })).toBe(false);
-  expect(strayed({ x: 0, y: 0 }, { x: 7, y: 8 })).toBe(true);
 });

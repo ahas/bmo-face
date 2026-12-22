@@ -6,6 +6,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
+use bmo_face_core::names::EMOTIONS;
 use serde_json::{Value, json};
 
 fn root() -> PathBuf {
@@ -25,11 +26,11 @@ fn schema() -> Value {
 }
 
 // The call the host hands the executable, answered off standard output.
-fn call(arguments: Value) -> Value {
+fn call(entry: &str, arguments: Value) -> Value {
   let handed = json!({
     "protocol": 1,
     "kind": "call",
-    "entry": "face/expression",
+    "entry": entry,
     "arguments": arguments,
     "session": { "line": "chat", "capabilities": [] },
   });
@@ -68,21 +69,7 @@ fn the_entry_is_the_systems_alone_and_its_schema_holds_the_emotion_to_the_briefi
   assert!(entry.get("capabilities").is_none());
   assert_eq!(entry["unbounded"].as_bool(), Some(true));
   assert!(entry.get("timeout").is_none());
-  assert_eq!(
-    emotions,
-    [
-      "neutral",
-      "happy",
-      "sad",
-      "surprised",
-      "angry",
-      "sleepy",
-      "laughing",
-      "worried",
-      "hurt",
-      "straining"
-    ]
-  );
+  assert_eq!(emotions, EMOTIONS);
   assert!(emotions.contains(&schema["properties"]["emotion"]["default"].as_str().unwrap()));
 }
 
@@ -91,29 +78,14 @@ fn answers_the_face_of_the_emotion_named_and_the_schemas_default_where_none_is()
   let default = schema()["properties"]["emotion"]["default"].as_str().unwrap().to_owned();
 
   assert_eq!(
-    call(json!({ "emotion": "happy" }))["structuredContent"],
+    call("face/expression", json!({ "emotion": "happy" }))["structuredContent"],
     json!({ "expression": "happy" })
   );
-  assert_eq!(call(json!({}))["structuredContent"], json!({ "expression": default }));
-  assert_eq!(call(json!({ "emotion": 3 }))["isError"], json!(true));
+  assert_eq!(call("face/expression", json!({}))["structuredContent"], json!({ "expression": default }));
+  assert_eq!(call("face/expression", json!({ "emotion": 3 }))["isError"], json!(true));
 }
 
 #[test]
 fn refuses_an_entry_it_does_not_hold() {
-  let handed =
-    json!({ "protocol": 1, "kind": "call", "entry": "face/other", "arguments": {}, "session": {} });
-  let mut ran = Command::new(env!("CARGO_BIN_EXE_bmo-face"))
-    .arg("tool")
-    .current_dir(root())
-    .stdin(Stdio::piped())
-    .stdout(Stdio::piped())
-    .spawn()
-    .unwrap();
-
-  ran.stdin.take().unwrap().write_all(handed.to_string().as_bytes()).unwrap();
-
-  let done = ran.wait_with_output().unwrap();
-  let answered: Value = serde_json::from_slice(&done.stdout).unwrap();
-
-  assert_eq!(answered["isError"], json!(true));
+  assert_eq!(call("face/other", json!({}))["isError"], json!(true));
 }

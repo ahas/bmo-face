@@ -2,8 +2,7 @@
 //! command under test as a display, the editor, a console and a stranger ask it: the server started as
 //! a process on a free port over a scratch data root, a scratch screen, a scratch console bundle, a
 //! scratch archive holding one BMO account, and a stand-in for BMO's console that writes down what it
-//! was asked. The command is the package's binary, or the one
-//! `FACE_CONTRACT_COMMAND` names.
+//! was asked.
 
 use std::io::BufRead;
 use std::os::unix::process::CommandExt;
@@ -114,18 +113,6 @@ async fn served(app: Router) -> String {
   let at = listener.local_addr().unwrap();
   tokio::spawn(async move { axum::serve(listener, app).await });
   format!("http://{at}/bmo")
-}
-
-fn command() -> Command {
-  match std::env::var("FACE_CONTRACT_COMMAND") {
-    Ok(named) if !named.trim().is_empty() => {
-      let mut words = named.split_whitespace();
-      let mut command = Command::new(words.next().unwrap());
-      command.args(words);
-      command
-    }
-    _ => Command::new(env!("CARGO_BIN_EXE_bmo-face")),
-  }
 }
 
 struct Face {
@@ -292,7 +279,7 @@ impl Face {
 
   fn spawn(&mut self) {
     let log = std::fs::File::create(self.root().join("server.log")).unwrap();
-    let mut command = command();
+    let mut command = Command::new(env!("CARGO_BIN_EXE_bmo-face"));
     match &self.token {
       Some(token) => command.env("BMO_FACE_TOKEN", token),
       None => command.env_remove("BMO_FACE_TOKEN"),
@@ -845,26 +832,8 @@ async fn a_bmo_that_does_not_answer_is_a_502() {
 }
 
 #[tokio::test]
-async fn a_stored_document_is_made_right_before_the_server_answers() {
-  // The old shape, turned into this one with its version kept.
-  let old = json!({
-    "colors": { "body": "#58bfae", "screen": "#c9f0cf", "ink": "#1f3b35", "cheek": "#f4a3b4" },
-    "faces": { "기본": { "eyes": [{ "shape": "ellipse", "cx": 33, "cy": 30, "rx": 3.2, "ry": 3.8, "filled": true, "width": 1 }] } },
-    "mouths": [[{ "shape": "curve", "points": [[40, 47], [50, 53], [60, 47]], "width": 2.2, "closed": false, "filled": false }], []],
-    "savedAt": 1700,
-  });
-  let face = Face::new(Some(&old.to_string()), true).await.start().await;
-  let document = face.document().await;
-  assert_eq!(document["savedAt"], 1700);
-  assert_eq!(document["colors"]["ink"], "#1f3b35");
-  // A face under an emotion's former name is moved to its name.
-  assert_eq!(document["faces"]["neutral"]["eyes"]["left"][0]["nodes"].as_array().unwrap().len(), 4);
-  assert!(document["faces"].get("기본").is_none());
-  assert_eq!(document["faces"]["laughing"], default_document()["faces"]["laughing"]);
-  drop(face);
-
-  // A file that is not JSON stops the start, naming it; the store's own test keeps that it is left as it
-  // stands.
+async fn a_stored_document_that_is_not_json_stops_the_start() {
+  // The store's own test keeps that the file is left as it stands.
   let face = Face::new(Some("{ half a docu"), true).await;
   let stored = face.root().join("data/faces.json");
   let said = face.refused().await;

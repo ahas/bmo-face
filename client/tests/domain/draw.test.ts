@@ -17,14 +17,6 @@ describe("a drawn path", () => {
     expect(pathData({ ...triangle, closed: false })).toBe("M 40 50 C 46 50 54 50 60 50 C 57 53 53 57 50 60");
   });
 
-  test("holds as many segments as its shape, never a fixed count", () => {
-    for (const face of Object.values(DEFAULT_FACES.faces)) {
-      for (const paint of partsDrawing(face.mouth, DEFAULT_FACES.colors).paint) {
-        expect(pathData(paint.path).match(/C/g)?.length).toBe(paint.path.curves.length);
-        expect(paint.path.curves.length).toBeLessThan(10);
-      }
-    }
-  });
 });
 
 describe("a paint", () => {

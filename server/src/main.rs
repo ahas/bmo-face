@@ -1,7 +1,7 @@
 //! The face server the unit `bmo-face` runs (docs/face.md, 「The server」), configured by its
 //! environment over the install-written `env/face.env`: `BMO_FACE_DATA`, `BMO_FACE_PORT`,
 //! `BMO_FACE_STATIC`, `BMO_FACE_CONSOLE`, `BMO_FACE_TOKEN`, BMO's archive, `BMO_CONSOLE_URL` and
-//! `BMO_FACE_DRAIN_MS`, and drained when asked to stop. Started as `bmo-face address`, `health` or
+//! `BMO_FACE_DRAIN_MS`, and drained when asked to stop. Started as `bmo-face health` or
 //! `console-reach`, it answers the deployment's question from the same settings and serves nothing.
 
 use std::net::SocketAddr;
@@ -66,33 +66,18 @@ fn main() -> ExitCode {
   };
   let command = std::env::args().nth(1);
 
-  // The deployment's three questions, each answered from the settings the server reads.
-  match command.as_deref() {
-    Some("address") => {
-      return match health::address(&settings) {
-        Ok(address) => {
-          println!("{address}");
-          ExitCode::SUCCESS
-        }
-        Err(why) => {
-          eprintln!("bmo-face: {why}");
-          ExitCode::FAILURE
-        }
-      };
-    }
-    Some("console-reach") => {
-      return match health::console_reach(&settings) {
-        Ok(reach) => {
-          println!("{reach}");
-          ExitCode::SUCCESS
-        }
-        Err(why) => {
-          eprintln!("bmo-face: {why}");
-          ExitCode::FAILURE
-        }
-      };
-    }
-    _ => {}
+  // The deployment's two questions, each answered from the settings the server reads.
+  if command.as_deref() == Some("console-reach") {
+    return match health::console_reach(&settings) {
+      Ok(reach) => {
+        println!("{reach}");
+        ExitCode::SUCCESS
+      }
+      Err(why) => {
+        eprintln!("bmo-face: {why}");
+        ExitCode::FAILURE
+      }
+    };
   }
 
   tokio::runtime::Runtime::new().map_or_else(

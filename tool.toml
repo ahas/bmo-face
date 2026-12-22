@@ -7,7 +7,7 @@ name = "face"
 protocol = 1
 language = "rust"
 build = 'CARGO_TARGET_DIR="$BMO_CARGO_TARGET" cargo build --release --bin bmo-face && cp "$BMO_CARGO_TARGET/release/bmo-face" "$BMO_TOOL_OUT/"'
-check = "cargo test --test tool"
+check = "cargo test -p bmo-face --test main tool::"
 run = ["bmo-face", "tool"]
 timeout = 10
 

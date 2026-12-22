@@ -1,24 +1,22 @@
-//! The server's settings and the deployment's three commands (docs/face.md, 「The server」): the environment
-//! over the install-written `env/face.env` under the data root, read by `bmo-face address`, `bmo-face health`
-//! and `bmo-face console-reach` as the server reads it.
+//! The server's settings and the deployment's two commands (docs/face.md, 「The server」): the environment
+//! over the install-written `env/face.env` under the data root, read by `bmo-face health` and
+//! `bmo-face console-reach` as the server reads it.
 
 use std::path::Path;
 use std::process::{Command, Output};
 
 use axum::Router;
 use axum::routing::get;
+use bmo_face::health;
+use bmo_face::settings::Settings;
 use serde_json::Value;
 
-/// The binary run as `command` over the data root `data`, with `environment` set and no other setting of
-/// the face's in its environment.
-fn run(command: &str, data: &Path, environment: &[(&str, &str)]) -> Output {
+/// The binary run as `command` over the data root `data`, with no setting of the face's in its environment.
+fn run(command: &str, data: &Path) -> Output {
   let mut run = Command::new(env!("CARGO_BIN_EXE_bmo-face"));
   run.arg(command).env("BMO_DATA_DIR", data);
   for variable in ["BMO_FACE_PORT", "BMO_FACE_TOKEN"] {
     run.env_remove(variable);
-  }
-  for (variable, value) in environment {
-    run.env(variable, value);
   }
   run.output().expect("the binary runs")
 }
@@ -35,38 +33,44 @@ fn data_root(lines: &str) -> tempfile::TempDir {
   data
 }
 
+/// The settings `environment` gives over the file under the data root `data`.
+fn settings(data: &Path, environment: &[(&str, &str)]) -> Result<Settings, String> {
+  let environment =
+    environment.iter().map(|(name, value)| ((*name).to_owned(), (*value).to_owned())).collect();
+  Settings::from_parts(environment, &data.join("env/face.env"))
+}
+
+fn address(data: &Path, environment: &[(&str, &str)]) -> Result<String, String> {
+  health::address(&settings(data, environment)?)
+}
+
 #[test]
 fn the_address_is_the_port_the_settings_file_names_under_the_environment() {
   let data = data_root("BMO_FACE_PORT=4321\nBMO_FACE_TOKEN=a-console-credential\n");
 
-  let from_file = run("address", data.path(), &[]);
-  assert_eq!(said(&from_file), "http://127.0.0.1:4321/bmo-face\n");
-  let over_it = run("address", data.path(), &[("BMO_FACE_PORT", "5000")]);
-  assert_eq!(said(&over_it), "http://127.0.0.1:5000/bmo-face\n");
-  let masked = run("address", data.path(), &[("BMO_FACE_PORT", "")]);
-  assert_eq!(said(&masked), "http://127.0.0.1:3217/bmo-face\n");
+  assert_eq!(address(data.path(), &[]).unwrap(), "http://127.0.0.1:4321/bmo-face");
+  let over_it = address(data.path(), &[("BMO_FACE_PORT", "5000")]);
+  assert_eq!(over_it.unwrap(), "http://127.0.0.1:5000/bmo-face");
+  let masked = address(data.path(), &[("BMO_FACE_PORT", "")]);
+  assert_eq!(masked.unwrap(), "http://127.0.0.1:3217/bmo-face");
 
   let empty = tempfile::tempdir().unwrap();
-  let no_file = run("address", empty.path(), &[]);
-  assert_eq!(said(&no_file), "http://127.0.0.1:3217/bmo-face\n");
+  assert_eq!(address(empty.path(), &[]).unwrap(), "http://127.0.0.1:3217/bmo-face");
 }
 
 #[test]
-fn a_port_that_does_not_read_stops_the_binary_naming_it() {
+fn a_port_that_does_not_read_is_refused_by_name() {
   let data = data_root("BMO_FACE_PORT=a-port\n");
-  let ran = run("address", data.path(), &[]);
 
-  assert_eq!(ran.status.code(), Some(1));
-  assert_eq!(said(&ran), "bmo-face: BMO_FACE_PORT is not a port: a-port\n");
+  assert_eq!(address(data.path(), &[]).unwrap_err(), "BMO_FACE_PORT is not a port: a-port");
 }
 
 #[test]
-fn a_settings_file_that_does_not_read_stops_the_binary() {
+fn a_settings_file_that_does_not_read_is_refused() {
   let data = data_root("BMO_FACE_PORT='4321\n");
-  let ran = run("address", data.path(), &[]);
+  let said = settings(data.path(), &[]).unwrap_err();
 
-  assert_eq!(ran.status.code(), Some(1));
-  assert!(said(&ran).starts_with("bmo-face: the settings could not be read"), "{}", said(&ran));
+  assert!(said.contains("face.env does not read"), "{said}");
 }
 
 #[test]
@@ -77,8 +81,8 @@ fn the_console_reach_is_the_settings_address_and_credential_with_a_fresh_stand_i
     serde_json::from_slice(&output.stdout).expect("the reach is JSON")
   };
 
-  let first = reach(run("console-reach", data.path(), &[]));
-  let second = reach(run("console-reach", data.path(), &[]));
+  let first = reach(run("console-reach", data.path()));
+  let second = reach(run("console-reach", data.path()));
   assert_eq!(first["address"], "http://127.0.0.1:4321/bmo-face");
   assert_eq!(first["consoleToken"], "a-console-credential");
   let token = first["token"].as_str().expect("a stand-in token");
@@ -87,7 +91,7 @@ fn the_console_reach_is_the_settings_address_and_credential_with_a_fresh_stand_i
   assert_ne!(token, "a-console-credential");
 
   let without = data_root("BMO_FACE_PORT=4321\n");
-  let refused = run("console-reach", without.path(), &[]);
+  let refused = run("console-reach", without.path());
   assert_eq!(refused.status.code(), Some(1));
   assert!(said(&refused).contains("BMO_FACE_TOKEN"), "{}", said(&refused));
 }
@@ -105,13 +109,13 @@ async fn the_health_asks_the_server_at_the_port_its_settings_name() {
   drop(closed);
 
   let at_the_server = data_root(&format!("BMO_FACE_PORT={serving}\n"));
-  let ready = tokio::task::spawn_blocking(move || run("health", at_the_server.path(), &[]))
+  let ready = tokio::task::spawn_blocking(move || run("health", at_the_server.path()))
     .await
     .unwrap();
   assert_eq!(ready.status.code(), Some(0), "{}", said(&ready));
 
   let elsewhere = data_root(&format!("BMO_FACE_PORT={nobody}\n"));
-  let unreached = tokio::task::spawn_blocking(move || run("health", elsewhere.path(), &[])).await.unwrap();
+  let unreached = tokio::task::spawn_blocking(move || run("health", elsewhere.path())).await.unwrap();
   assert_eq!(unreached.status.code(), Some(1));
   assert!(said(&unreached).starts_with("bmo-face: not ready"), "{}", said(&unreached));
 }

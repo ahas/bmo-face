@@ -7,9 +7,6 @@ use std::io::{Read, Write};
 
 use serde_json::{Value, json};
 
-/// The protocol version this side speaks.
-pub const PROTOCOL: u64 = 1;
-
 /// The entry this executable answers.
 pub const ENTRY: &str = "face/expression";
 
