@@ -5,6 +5,7 @@
 
 pub mod accounts;
 pub mod admission;
+pub mod attach;
 pub mod console;
 pub mod handler;
 pub mod health;

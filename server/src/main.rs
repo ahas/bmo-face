@@ -263,7 +263,7 @@ async fn run(served: Served) -> ExitCode {
   };
   println!("BMO face: http://127.0.0.1:{port}{PREFIX}/ (BMO at {console_url})");
   if let Some(account) = &account {
-    account.declare_in_background();
+    account.declare_in_background(format!("http://127.0.0.1:{port}{PREFIX}"));
   }
   let app = router(face).into_make_service_with_connect_info::<SocketAddr>();
   match drain(listener, app, stop, deadline).await {

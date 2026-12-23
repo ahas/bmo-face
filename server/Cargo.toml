@@ -23,6 +23,10 @@ bmo-face-core = { path = "../core" }
 bmo-console-face = { path = "../../../base/chat/console-face" }
 # The account service's client: the face's relations declared, and whom a key belongs to.
 bmo-chain = { path = "../../../base/chat/chain" }
+# The attachment the face states to the account service (bmo-app-sdk's docs/attach.md).
+bmo-app-attach = { path = "../../../base/app-sdk/crates/attach" }
+# The bundle's words, whose titles the attachment names.
+serde-saphyr = { version = "2.0.0", default-features = false, features = ["deserialize"] }
 # The console face's keyed console, an async trait of its crate, and the bearer read as that crate reads it.
 async-trait = "0.1.92"
 headers = "0.4.2"

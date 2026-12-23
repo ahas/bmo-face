@@ -30,7 +30,8 @@ fn every_line_stands_inside_the_faces_namespace_with_a_subject_the_account_servi
   assert!(!lines.is_empty());
   let mut seen = Vec::new();
   for line in &lines {
-    assert!(line.object.starts_with("face/"), "{} is outside the namespace", line.object);
+    let asked = line.subject == "service:face";
+    assert!(asked || line.object.starts_with("face/"), "{} is outside the namespace", line.object);
     assert!(!line.why.trim().is_empty() && line.why.is_ascii(), "{} has no English why", line.object);
     assert!(
       ["owner", "editor", "viewer", "member", "admin", "act_for"].contains(&line.relation.as_str()),

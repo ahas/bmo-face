@@ -12,6 +12,7 @@ use std::time::Duration;
 use axum::http::Method;
 use bmo_chain::{Chain, Designed, identity_key, opens_to_anyone, read_designed};
 
+use crate::attach;
 use crate::settings::Settings;
 
 /// The namespace of the face's objects and of its key.
@@ -74,6 +75,8 @@ fn said(line: &str) {
 /// The account service the face declares to and asks.
 #[derive(Clone)]
 pub struct Account {
+  address: String,
+  token: String,
   chain: Chain,
   data_root: PathBuf,
   refused_said: Arc<AtomicBool>,
@@ -82,6 +85,8 @@ pub struct Account {
 impl Account {
   pub fn new(address: &str, token: &str, data_root: PathBuf) -> Self {
     Self {
+      address: address.to_owned(),
+      token: token.to_owned(),
       chain: Chain::new(address, token, NAMESPACE, ASK_WAIT),
       data_root,
       refused_said: Arc::default(),
@@ -120,21 +125,42 @@ impl Account {
     Ok(Some(Self::new(&address, token, data_root)))
   }
 
-  /// The face's declaration made in the background: the relations sent under its key as soon as the account
-  /// service answers, and a refusal said once, after which it is not asked again.
-  pub fn declare_in_background(&self) {
+  /// The unit's declaration and then its attachment at the address `listening`, made in the background as soon
+  /// as the account service answers.
+  pub fn declare_in_background(&self, listening: String) {
     let account = self.clone();
+
     tokio::spawn(async move {
-      let ready = designed().and_then(|lines| Ok((identity_key(&account.data_root, NAMESPACE)?, lines)));
-      let (key, lines) = match ready {
-        Ok(ready) => ready,
-        Err(why) => return said(&format!("no relation is declared: {why}")),
-      };
-      match account.chain.declare_when_answered(&key, &lines, DECLARE_PAUSE).await {
-        Ok(()) => said(&format!("{} relations declared to the account service", lines.len())),
-        Err(why) => said(&format!("the relations were not declared: {why}")),
-      }
+      account.declare().await;
+      account.attach(&listening).await;
     });
+  }
+
+  async fn declare(&self) {
+    let ready = designed().and_then(|lines| Ok((identity_key(&self.data_root, NAMESPACE)?, lines)));
+    let (key, lines) = match ready {
+      Ok(ready) => ready,
+      Err(why) => return said(&format!("no relation is declared: {why}")),
+    };
+    match self.chain.declare_when_answered(&key, &lines, DECLARE_PAUSE).await {
+      Ok(()) => said(&format!("{} relations declared to the account service", lines.len())),
+      Err(why) => said(&format!("the relations were not declared: {why}")),
+    }
+  }
+
+  // The unit's attachment stated at the address `listening` under its key, as soon as the account service
+  // answers; a refusal is said once and not asked again.
+  async fn attach(&self, listening: &str) {
+    let ready = attach::offer().and_then(|offer| Ok((identity_key(&self.data_root, NAMESPACE)?, offer)));
+    let (key, offer) = match ready {
+      Ok(ready) => ready,
+      Err(why) => return said(&format!("the attachment is not stated: {why}")),
+    };
+    let web = bmo_app_attach::Account::new(&self.address, &self.token, &key);
+
+    if let Err(why) = web.announce_when_answered(listening, &offer, DECLARE_PAUSE).await {
+      said(&format!("the attachment was not stated: {why}"));
+    }
   }
 
   // Whether the unit behind `key` holds what is needed, asked under the face's own key too, and once more on the

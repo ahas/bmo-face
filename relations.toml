@@ -30,3 +30,24 @@ why = "An editor signed in with a BMO account saves the expression document."
 # no relation: the editor's name and sign-out answer to the cookie the sign-in made and act on that session alone.
 # no relation: the expression tool entry runs as a binary the tool host starts, so no call reaches this server.
 # no relation: health and console-reach are commands of the account that runs the server, reading its own settings file.
+
+# What this unit asks of others: the core's rights and the slots it calls, each given once its owner opens it
+# (bmo-app-sdk's `docs/attach.md`, 「Rights a service asks」).
+
+[[relation]]
+subject = "service:face"
+relation = "member"
+object = "web/account-service:root"
+why = "face calls the account service under its own key"
+
+[[relation]]
+subject = "service:face"
+relation = "viewer"
+object = "receiver/speech:briefings"
+why = "face reads the briefings it speaks"
+
+[[relation]]
+subject = "service:face"
+relation = "viewer"
+object = "receiver/speech:events"
+why = "face follows the speech events"
