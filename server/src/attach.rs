@@ -18,8 +18,8 @@ pub fn offer() -> Result<Offer, String> {
   let name = PACKS
     .iter()
     .map(|(language, pack)| {
-      let words: Value =
-        serde_saphyr::from_str(pack).map_err(|why| format!("the words in {language} do not read: {why}"))?;
+      let words: Value = serde_saphyr::from_str(pack)
+        .map_err(|why| format!("the words in {language} do not read: {why}"))?;
       let title = words["face"]["title"]
         .as_str()
         .ok_or_else(|| format!("the words in {language} hold no title"))?;
