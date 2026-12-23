@@ -8,6 +8,7 @@ import { createHash } from "node:crypto";
 import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const root = join(import.meta.dir, "..");
 const out = join(root, "src", "wasm");
@@ -15,15 +16,23 @@ const out = join(root, "src", "wasm");
 /** The file the hash of the core's sources is kept in, beside the build made from them. */
 export const sourceHashFile = join(out, "sources.sha256");
 
-function filesUnder(folder: string): string[] {
-  return readdirSync(join(root, folder), { recursive: true, withFileTypes: true })
+function filesUnder(folder: URL): URL[] {
+  return readdirSync(folder, { recursive: true, withFileTypes: true })
     .filter((entry) => entry.isFile())
-    .map((entry) => relative(root, join(entry.parentPath, entry.name)));
+    .map((entry) => pathToFileURL(join(entry.parentPath, entry.name)));
 }
+
+// Each named against this module's address, so the change check runs the hash's test where one of them changes.
+const manifests = [
+  new URL("../Cargo.toml", import.meta.url),
+  new URL("../Cargo.lock", import.meta.url),
+  new URL("../core/Cargo.toml", import.meta.url)
+];
+const coreSources = new URL("../core/src/", import.meta.url);
 
 /** What the build reads: the workspace's manifest and lockfile, and the core's manifest and sources. */
 function sources(): string[] {
-  return ["Cargo.toml", "Cargo.lock", "core/Cargo.toml", ...filesUnder("core/src")].sort();
+  return [...manifests, ...filesUnder(coreSources)].map((file) => relative(root, fileURLToPath(file))).sort();
 }
 
 /** The hash of what the build reads, each file by its path and its bytes. */
