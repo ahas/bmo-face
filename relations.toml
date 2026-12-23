@@ -1,6 +1,7 @@
 # What the face's design allows, as relations (bmo-chat's docs/chain.md, 「The relations a unit designs」). The face
 # declares them to the account service as it starts, under its own key; docs/face.md, 「The server」 says which route
-# asks which object. A read asks `viewer`, a write `editor`.
+# asks which object. A read asks `viewer`, a write `editor`; what is open to anyone asks `viewer`, the only relation
+# the account service gives them.
 
 [[relation]]
 subject = "service:web"
@@ -16,7 +17,7 @@ why = "Any display shows the face: the screen, the expression document and its s
 
 [[relation]]
 subject = "public:anyone"
-relation = "editor"
+relation = "viewer"
 object = "face/sign-in:root"
 why = "Anyone may try the editor's sign-in, which checks a name and password against BMO's accounts."
 

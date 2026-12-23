@@ -1065,8 +1065,8 @@ is named, and the gaze socket's lines.
     screen」).
 - **What is open is designed as relations** in `relations.toml`, which the server declares to the account
   service under its key, `env/identity/face.token`, which the deployment makes. The screen, the document and
-  its saves ask `viewer` on `face/screen:all` and the sign-in `editor` on `face/sign-in:root`, both given to
-  `public:anyone`; a signed-in save asks `editor` on `face/document:current`, given to `user:*`; a console's
+  its saves ask `viewer` on `face/screen:all` and the sign-in `viewer` on `face/sign-in:root`, both given to
+  `public:anyone`, whom the account service gives no other relation; a signed-in save asks `editor` on `face/document:current`, given to `user:*`; a console's
   key asks `viewer` for a read and `editor` for a save on `face/console:screens`. A route whose line is gone
   answers `403`.
 - **The account service** is the one `WEB_ADDRESS` names, with `WEB_TOKEN` or the file `WEB_TOKEN_FILE`

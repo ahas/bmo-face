@@ -43,7 +43,7 @@ pub const SCREEN: Need = Need {
 
 /// The editor's sign-in.
 pub const SIGN_IN: Need = Need {
-  relation: "editor",
+  relation: "viewer",
   object: "face/sign-in:root",
 };
 

@@ -43,6 +43,12 @@ fn every_line_stands_inside_the_faces_namespace_with_a_subject_the_account_servi
       subject.starts_with("service:") || ["public:anyone", "user:*", "system:root"].contains(&subject),
       "{subject} is no subject a unit may declare"
     );
+    // The account service refuses the whole declaration where a line gives anyone more than a read.
+    assert!(
+      subject != "public:anyone" || line.relation == "viewer",
+      "{} is open to more than a read",
+      line.object
+    );
     let triple = (subject, line.relation.as_str(), line.object.as_str());
     assert!(!seen.contains(&triple), "{triple:?} stands twice");
     seen.push(triple);
