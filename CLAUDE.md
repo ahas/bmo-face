@@ -14,7 +14,8 @@ reached at the console's address; nothing of BMO's is imported.
   the bundle built on it while the standalone screens do not extend it; and bmo-chat's
   `bmo-console-face` crate serves the console face from the server, the server's test reading the
   manifest it serves through that crate's reading. bmo-chat's `bmo-chain` is the server's client of the
-  account service. BMO is reached over the address a setting names. The testbed's dependency sweep
+  account service. bmo-app-sdk's `bmo-app-testing` is the tests'
+  stand-in account service. BMO is reached over the address a setting names. The testbed's dependency sweep
   fails on anything else.
 - **English in code, comments, tests, documents and commit messages.** Every word a person reads on
   the screen stands in the language packs under `client/i18n/locales/` (`ko`, `en`, `ja`, `zh-CN`, every

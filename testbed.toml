@@ -18,7 +18,7 @@ setup = ["bun install --frozen-lockfile", "cd client && bun install --frozen-loc
 # server, and bmo-chat's bmo-chain is the server's client of the account service.
 quick = ["korean", "layout", "dependencies", "cargo-profile", "shared-versions"]
 korean_ledger = "korean-ledger.json"
-base_libraries = ["bmo-app-attach", "bmo-ui", "bmo-console-face", "bmo-chain"]
+base_libraries = ["bmo-app-attach", "bmo-app-testing", "bmo-ui", "bmo-console-face", "bmo-chain"]
 
 # The repository whose root holds the shared versions the manifests and the lock hold to.
 [check.shared_versions]

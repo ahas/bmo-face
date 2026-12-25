@@ -2,9 +2,9 @@
 //! credential and under a key the account service knows.
 
 use axum::http::StatusCode;
+use bmo_app_testing::{Account, Check};
 use serde_json::{Value, json};
 
-use crate::account::{Account, Check};
 use crate::face::{BEARER, FIXED, Face, TOKEN, default_document, vendored_layer, vendored_release};
 
 #[tokio::test]
