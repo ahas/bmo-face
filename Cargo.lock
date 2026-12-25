@@ -369,6 +369,8 @@ name = "bmo-face-displayer"
 version = "0.0.0"
 dependencies = [
  "axum",
+ "bmo-app-attach",
+ "bmo-chain",
  "bmo-face-core",
  "clap",
  "drm",

@@ -27,13 +27,13 @@ use tokio::net::{TcpListener, UnixStream};
 use tokio::sync::{broadcast, mpsc};
 
 const SOUND: &[u8] = include_bytes!("fixtures/tone-then-silence.ogg");
-const TOKEN: &str = "engine-token";
-const REVOKED: &str = "revoked-token";
 const KEY: &str = "face-key";
 const STREAM: &str = "/engine/events";
 const FIRST_QUERY: &str = "?kinds=briefing.ended,briefings.stopped";
 /// The first of the growing waits, shortened.
 const RETRY_MS: u64 = 20;
+/// How often the speech slot is read, shortened.
+const SLOT_MS: u64 = 20;
 /// The longest any condition is waited for.
 const PATIENCE: Duration = Duration::from_secs(20);
 
@@ -54,15 +54,17 @@ struct StandIn {
   /// Whether a stream resumed from a cursor is answered 410, the events past it no longer kept.
   gone: Arc<AtomicBool>,
   asked: Arc<Mutex<Vec<Asked>>>,
-  /// Whether the engine takes the face's key beside its own token.
+  /// Where the stand-in listens, which the account service lists the engine at.
+  address: String,
+  /// Whether something fills the speech slot.
+  filled: Arc<AtomicBool>,
+  /// Whether the engine takes the face's key.
   takes_key: Arc<AtomicBool>,
-  /// Whether a briefing's sound is answered 500.
-  sound_broken: Arc<AtomicBool>,
 }
 
 impl StandIn {
   fn takes(&self, token: Option<&str>) -> bool {
-    token == Some(TOKEN) || (token == Some(KEY) && self.takes_key.load(Ordering::Relaxed))
+    token == Some(KEY) && self.takes_key.load(Ordering::Relaxed)
   }
 }
 
@@ -112,6 +114,17 @@ async fn answer(State(stand_in): State<StandIn>, request: Request) -> Response {
   });
   let route = path.split('?').next().unwrap_or_default().to_owned();
   match route.as_str() {
+    "/attachments" => {
+      let attachments = if stand_in.filled.load(Ordering::Relaxed) {
+        json!([{
+          "service": "speaker", "address": format!("{}/engine/", stand_in.address), "name": {}, "icon": "",
+          "fills": [{ "slot": "receiver/speech" }]
+        }])
+      } else {
+        json!([])
+      };
+      axum::Json(json!({ "attachments": attachments })).into_response()
+    }
     "/bmo-face/api/faces" => {
       axum::Json(stand_in.document.lock().expect("the document").clone()).into_response()
     }
@@ -143,9 +156,6 @@ async fn answer(State(stand_in): State<StandIn>, request: Request) -> Response {
       if !stand_in.takes(token.as_deref()) {
         return unauthorized();
       }
-      if stand_in.sound_broken.load(Ordering::Relaxed) {
-        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
-      }
       ([("content-type", "audio/ogg")], SOUND).into_response()
     }
     _ => (StatusCode::NOT_FOUND, axum::Json(json!({ "code": "no-route", "error": "no route" })))
@@ -155,33 +165,22 @@ async fn answer(State(stand_in): State<StandIn>, request: Request) -> Response {
 
 /// How the displayer is set up on a bench.
 struct Setup {
-  /// Whether the engine's address is named.
-  voice: bool,
-  /// What the token file holds, or no file named.
-  token: Option<&'static str>,
+  /// Whether something fills the speech slot as it starts.
+  filled: bool,
+  /// Whether the engine takes the face's key.
+  takes_key: bool,
   rooms: Option<&'static str>,
-  key: Key,
-}
-
-/// The face's key beside the token file: none, one the engine takes, or one it refuses.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Key {
-  Absent,
-  Taken,
-  Refused,
 }
 
 const HEARING: Setup = Setup {
-  voice: true,
-  token: Some(TOKEN),
+  filled: true,
+  takes_key: true,
   rooms: None,
-  key: Key::Absent,
 };
 
 struct Bench {
   stand_in: StandIn,
   frames: PathBuf,
-  token_file: PathBuf,
   _scratch: tempfile::TempDir,
   displayer: tokio::task::JoinHandle<()>,
   _server: tokio::task::JoinHandle<()>,
@@ -219,17 +218,18 @@ impl Bench {
   async fn start(setup: Setup) -> Bench {
     let (saves, _) = broadcast::channel(16);
     let (heard, _) = broadcast::channel(64);
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("a free port");
+    let address = listener.local_addr().expect("its address");
     let stand_in = StandIn {
       document: Arc::new(Mutex::new(document(1.0, "#102030"))),
       saves,
       heard,
       gone: Arc::new(AtomicBool::new(false)),
       asked: Arc::new(Mutex::new(Vec::new())),
-      takes_key: Arc::new(AtomicBool::new(setup.key == Key::Taken)),
-      sound_broken: Arc::default(),
+      address: format!("http://{address}"),
+      filled: Arc::new(AtomicBool::new(setup.filled)),
+      takes_key: Arc::new(AtomicBool::new(setup.takes_key)),
     };
-    let listener = TcpListener::bind("127.0.0.1:0").await.expect("a free port");
-    let address = listener.local_addr().expect("its address");
     let app = Router::new().fallback(answer).with_state(stand_in.clone());
     let server = tokio::spawn(async move {
       let _ = axum::serve(listener, app).await;
@@ -237,26 +237,20 @@ impl Bench {
     let scratch = tempfile::tempdir().expect("a scratch folder");
     let frames = scratch.path().join("frames");
     std::fs::create_dir_all(&frames).expect("the frames' folder");
-    let token_file = scratch.path().join("voice.token");
-    if let Some(token) = setup.token {
-      std::fs::write(&token_file, format!("{token}\n")).expect("the token written");
-    }
-    if setup.key != Key::Absent {
-      std::fs::create_dir_all(scratch.path().join("identity")).expect("the keys' folder");
-      std::fs::write(scratch.path().join("identity/face.token"), format!("{KEY}\n"))
-        .expect("the key written");
-    }
+    let shared = scratch.path().join("shared");
+    std::fs::create_dir_all(shared.join("env/identity")).expect("the keys' folder");
+    std::fs::write(shared.join("env/identity/face.token"), format!("{KEY}\n")).expect("the key written");
+    std::fs::write(shared.join("env/web.env"), format!("WEB_ADDRESS=http://{address}\nWEB_TOKEN=web-token\n"))
+      .expect("the account service named");
     let mut settings = vec![
       ("BMO_FACE_URL", format!("http://{address}/bmo-face")),
+      ("BMO_DATA_DIR", shared.display().to_string()),
       ("BMO_FACE_DISPLAYER_DATA", scratch.path().join("data").display().to_string()),
       ("BMO_FACE_DISPLAYER_SOUND", "off".to_owned()),
       ("BMO_FACE_DISPLAYER_GAZE", scratch.path().join("gaze.sock").display().to_string()),
       ("BMO_FACE_DISPLAYER_RETRY_MS", RETRY_MS.to_string()),
+      ("BMO_FACE_DISPLAYER_SLOT_MS", SLOT_MS.to_string()),
     ];
-    if setup.voice {
-      settings.push(("BMO_FACE_DISPLAYER_VOICE", format!("http://{address}/engine/")));
-      settings.push(("BMO_FACE_DISPLAYER_VOICE_TOKEN_FILE", token_file.display().to_string()));
-    }
     if let Some(rooms) = setup.rooms {
       settings.push(("BMO_FACE_DISPLAYER_ROOMS", rooms.to_owned()));
     }
@@ -271,7 +265,6 @@ impl Bench {
     Bench {
       stand_in,
       frames,
-      token_file,
       _scratch: scratch,
       displayer,
       _server: server,
@@ -360,8 +353,8 @@ async fn a_fresh_summary_is_fetched_and_spoken_and_a_late_one_is_left() {
   bench.hear(2, "briefing.ended", summary(2, 3, epoch_ms()));
   until("the fresh briefing's sound fetched", || !bench.sound_asked(2).is_empty()).await;
   assert!(bench.sound_asked(1).is_empty(), "the late briefing is not played");
-  assert_eq!(bench.sound_asked(2)[0].token.as_deref(), Some(TOKEN));
-  assert_eq!(bench.asked(STREAM)[0].token.as_deref(), Some(TOKEN));
+  assert_eq!(bench.sound_asked(2)[0].token.as_deref(), Some(KEY));
+  assert_eq!(bench.asked(STREAM)[0].token.as_deref(), Some(KEY));
   // Spoken: the mouth moves frame after frame over the second of sound, far faster than a blink.
   let before = bench.frames().len();
   until("the mouth moving", || bench.frames().len() >= before + 4).await;
@@ -409,67 +402,20 @@ async fn a_cut_stream_is_opened_again_after_its_last_event_and_from_the_live_one
 }
 
 #[tokio::test]
-async fn a_refused_token_is_tried_again_with_growing_waits_and_the_displayer_runs_on() {
+async fn a_refused_key_is_tried_again_with_growing_waits_and_the_displayer_runs_on() {
   let bench = Bench::start(Setup {
-    token: Some(REVOKED),
+    takes_key: false,
     ..HEARING
   })
   .await;
   until("the stream asked five times", || bench.asked(STREAM).len() >= 5).await;
-  let tries: Vec<Instant> = bench.asked(STREAM).iter().map(|asked| asked.at).collect();
+  let tries = bench.asked(STREAM);
   for (step, pair) in tries.windows(2).take(4).enumerate() {
-    let waited = pair[1] - pair[0];
+    let waited = pair[1].at - pair[0].at;
     assert!(waited >= Duration::from_millis(RETRY_MS << step), "try {step} waited {waited:?}");
   }
+  assert!(tries.iter().all(|asked| asked.token.as_deref() == Some(KEY)), "{tries:?}");
   assert!(!bench.displayer.is_finished(), "a refusal never ends the displayer");
-  assert_eq!(
-    std::fs::read_to_string(&bench.token_file).expect("the token file").trim(),
-    REVOKED,
-    "the engine's token file is never touched"
-  );
-  // The token file holding the engine's token again, the stream opens with it.
-  std::fs::write(&bench.token_file, TOKEN).expect("the token written");
-  until("the stream opened with the token", || {
-    bench.asked(STREAM).iter().any(|asked| asked.token.as_deref() == Some(TOKEN))
-  })
-  .await;
-}
-
-#[tokio::test]
-async fn the_faces_key_is_sent_first_and_the_engines_token_never_where_it_is_taken() {
-  let bench = Bench::start(Setup {
-    key: Key::Taken,
-    ..HEARING
-  })
-  .await;
-  bench.stream_opened().await;
-  bench.hear(1, "briefing.ended", summary(7, 4, epoch_ms()));
-  until("the briefing's sound fetched", || !bench.sound_asked(7).is_empty()).await;
-  let asked: Vec<Asked> = bench.asked("/engine");
-  assert!(asked.iter().all(|asked| asked.token.as_deref() == Some(KEY)), "{asked:?}");
-}
-
-#[tokio::test]
-async fn a_refused_key_gives_way_to_the_engines_token_once_and_no_other_answer_does() {
-  let bench = Bench::start(Setup {
-    key: Key::Refused,
-    ..HEARING
-  })
-  .await;
-  bench.stream_opened().await;
-  let tokens = |asked: Vec<Asked>| asked.into_iter().filter_map(|asked| asked.token).collect::<Vec<_>>();
-  assert_eq!(tokens(bench.asked(STREAM)), [KEY, TOKEN]);
-
-  bench.hear(1, "briefing.ended", summary(7, 4, epoch_ms()));
-  until("the briefing's sound fetched", || bench.sound_asked(7).len() >= 2).await;
-  assert_eq!(tokens(bench.sound_asked(7)), [KEY, TOKEN]);
-
-  bench.stand_in.takes_key.store(true, Ordering::Relaxed);
-  bench.stand_in.sound_broken.store(true, Ordering::Relaxed);
-  bench.hear(2, "briefing.ended", summary(8, 4, epoch_ms()));
-  bench.hear(3, "briefing.ended", summary(9, 4, epoch_ms()));
-  until("the sound after the broken one asked", || !bench.sound_asked(9).is_empty()).await;
-  assert_eq!(tokens(bench.sound_asked(8)), [KEY], "a broken sound is not asked again under the token");
 }
 
 // "a summary is spoken from the rooms named alone, and an agent's speech from every room"
@@ -492,18 +438,19 @@ async fn the_rooms_named_alone_are_spoken_and_a_speech_from_every_room() {
 }
 
 #[tokio::test]
-async fn nothing_is_asked_of_the_engine_while_none_is_named() {
+async fn nothing_is_asked_while_the_slot_is_empty_and_the_stream_opens_once_it_fills() {
   let bench = Bench::start(Setup {
-    voice: false,
+    filled: false,
     ..HEARING
   })
   .await;
-  until("the served document drawn", || bench.screen_drawn().as_deref() == Some("#102030")).await;
-  *bench.stand_in.document.lock().expect("the document") = document(2.0, "#405060");
-  let _ = bench.stand_in.saves.send(2.0);
-  until("the saved document drawn", || bench.screen_drawn().as_deref() == Some("#405060")).await;
+  until("the slot read again and again", || bench.asked("/attachments").len() >= 3).await;
   assert!(bench.asked("/engine").is_empty());
-  assert!(!bench.displayer.is_finished());
+
+  bench.stand_in.filled.store(true, Ordering::Relaxed);
+  bench.stream_opened().await;
+  bench.hear(1, "briefing.ended", summary(1, 3, epoch_ms()));
+  until("the briefing's sound fetched", || !bench.sound_asked(1).is_empty()).await;
 }
 
 #[tokio::test]

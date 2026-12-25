@@ -1,6 +1,6 @@
 # BMO's face on a machine's own panel (docs/face.md, 「The native displayer」): the core's drawing
 # rasterised on the CPU and shown straight through DRM/KMS, moved by the face server's document and the
-# voice engine's briefings, with the voice played on an ALSA device. Every dependency is here for one job a
+# speech engine's briefings, with the voice played on an ALSA device. Every dependency is here for one job a
 # face needs and is chosen to stay small: the program idles at a few megabytes beside its buffers.
 
 [package]
@@ -18,6 +18,10 @@ name = "bmo-face-displayer"
 path = "src/main.rs"
 
 [dependencies]
+# Who fills the speech slot, read off the account service.
+bmo-app-attach = { path = "../../../base/app-sdk/crates/attach" }
+# The face's own key, read where the base keeps every unit's.
+bmo-chain = { path = "../../../base/chat/chain" }
 # The face's core: the document's check, the scene and the drawing of each frame.
 bmo-face-core = { path = "../core" }
 # Its two verbs and their flags.

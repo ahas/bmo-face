@@ -1,5 +1,5 @@
 //! The displayer running (docs/face.md, 「The native displayer」): the roads it hears on — the face
-//! server's saves and the voice engine's events — each held open by a task of its own and opened again
+//! server's saves and the speech engine's events — each held open by a task of its own and opened again
 //! with growing waits, and the one loop that tells the face what they say, draws when the drawing may
 //! change and sleeps in between.
 
@@ -11,11 +11,12 @@ use bmo_face_core::geometry::Point;
 use serde_json::Value;
 use tokio::signal::unix::{SignalKind, signal};
 use tokio::sync::mpsc::{self, UnboundedSender};
+use tokio::sync::watch;
 use tokio::time::{sleep, sleep_until};
 
 use crate::alsa::Pcm;
 use crate::config::{Config, Sound as SoundSetting};
-use crate::engine::{Unasked, VoiceEngine};
+use crate::engine::{SpeechEngine, SpeechSlot, Unasked};
 use crate::face::Face;
 use crate::gaze;
 use crate::http::Fault;
@@ -112,41 +113,67 @@ async fn saves(server: FaceServer, mut backoff: Backoff, tell: UnboundedSender<E
   }
 }
 
-/// The voice engine's event stream, resumed from its cursor: the summaries of the rooms the settings name, or
-/// of every room where they name none, every room's speeches, and every stop.
-async fn listen(engine: VoiceEngine, rooms: Vec<i64>, mut backoff: Backoff, tell: UnboundedSender<Event>) {
+/// The speech engine's event stream, resumed from its cursor: the summaries of the rooms the settings name, or
+/// of every room where they name none, every room's speeches, and every stop. The slot is read before each opening,
+/// and nothing is asked or said while nothing fills it.
+async fn listen(
+  slot: SpeechSlot,
+  rooms: Vec<i64>,
+  pace: Duration,
+  mut backoff: Backoff,
+  heard_from: watch::Sender<Option<SpeechEngine>>,
+  tell: UnboundedSender<Event>,
+) {
   let mut cursor = Cursor::default();
+  let mut at = None;
   let mut told: Option<String> = None;
   loop {
-    match engine.events(&cursor.query()).await {
-      Ok(mut events) => {
-        told = None;
-        backoff.reset();
-        while let Some(event) = events.next_within(ENGINE_SILENCE).await {
-          cursor.on_id(event.id.as_deref());
-          let news = heard(event.event.as_deref(), event.data.as_deref());
-          if let Some(line) = news.complaint() {
-            say(&line);
+    let fault = match slot.engine().await {
+      Ok(None) => {
+        sleep(pace).await;
+        continue;
+      }
+      Ok(Some(engine)) => {
+        if at.as_ref() != Some(&engine.address) {
+          cursor = Cursor::default();
+          at = Some(engine.address.clone());
+        }
+        match engine.events(&cursor.query()).await {
+          Ok(mut events) => {
+            told = None;
+            backoff.reset();
+            heard_from.send_replace(Some(engine));
+            while let Some(event) = events.next_within(ENGINE_SILENCE).await {
+              cursor.on_id(event.id.as_deref());
+              let news = heard(event.event.as_deref(), event.data.as_deref());
+              if let Some(line) = news.complaint() {
+                say(&line);
+              }
+              if let Heard::Briefing(briefing) = &news
+                && !briefing.heard_from(&rooms)
+              {
+                continue;
+              }
+              let _ = tell.send(Event::Heard(news));
+            }
+            None
           }
-          if let Heard::Briefing(briefing) = &news
-            && !briefing.heard_from(&rooms)
-          {
-            continue;
+          Err(Unasked::Fault(Fault::Status(hyper::StatusCode::GONE))) => {
+            say("the speech engine keeps the events past the cursor no longer; reading on from the live ones");
+            cursor.gone();
+            None
           }
-          let _ = tell.send(Event::Heard(news));
+          Err(fault) => Some(fault.to_string()),
         }
       }
-      Err(Unasked::Fault(Fault::Status(hyper::StatusCode::GONE))) => {
-        say("the voice engine keeps the events past the cursor no longer; reading on from the live ones");
-        cursor.gone();
-      }
-      // The same fault said once while it lasts, however often it is tried again.
-      Err(fault) => {
-        let line = format!("the voice engine's events: {fault}");
-        if told.as_deref() != Some(line.as_str()) {
-          say(&line);
-          told = Some(line);
-        }
+      Err(why) => Some(why),
+    };
+    // The same fault said once while it lasts, however often it is tried again.
+    if let Some(fault) = fault {
+      let line = format!("the speech engine's events: {fault}");
+      if told.as_deref() != Some(line.as_str()) {
+        say(&line);
+        told = Some(line);
       }
     }
     sleep(backoff.next_wait()).await;
@@ -155,7 +182,7 @@ async fn listen(engine: VoiceEngine, rooms: Vec<i64>, mut backoff: Backoff, tell
 
 /// A briefing's sound fetched, decoded and its device opened, off the loop, after `delay`.
 async fn ready(
-  engine: VoiceEngine,
+  engine: SpeechEngine,
   setting: SoundSetting,
   id: u64,
   briefing: i64,
@@ -227,27 +254,26 @@ impl Shown {
   }
 }
 
-/// Starts the tasks that tell the loop: the face server's saves, the voice engine's events where one is
-/// named, the gaze socket, the seat's cards where the panel is drawn on, and the stop.
+/// Starts the tasks that tell the loop: the face server's saves, the speech engine's events where an account
+/// service is named, the gaze socket, the seat's cards where the panel is drawn on, and the stop.
 fn hear(
   config: &Config,
-  engine: Option<&VoiceEngine>,
+  speech: Option<(SpeechSlot, watch::Sender<Option<SpeechEngine>>)>,
   seat: Option<Seat>,
   stop: impl Future<Output = ()> + Send + 'static,
   tell: &UnboundedSender<Event>,
 ) {
   let server = FaceServer::new(&config.face_url);
   tokio::spawn(saves(server, Backoff::new(config.first_retry), tell.clone()));
-  match engine {
-    Some(engine) => {
-      tokio::spawn(listen(
-        engine.clone(),
-        config.rooms.clone(),
-        Backoff::new(config.first_retry),
-        tell.clone(),
-      ));
-    }
-    None => say("no voice engine is named: no briefing is heard"),
+  if let Some((slot, heard_from)) = speech {
+    tokio::spawn(listen(
+      slot,
+      config.rooms.clone(),
+      config.slot_pace,
+      Backoff::new(config.first_retry),
+      heard_from,
+      tell.clone(),
+    ));
   }
   match gaze::listen(&config.gaze) {
     Ok(listener) => {
@@ -375,20 +401,25 @@ pub async fn display(
 ) -> Result<(), String> {
   let started_as = std::env::args_os().next().map(PathBuf::from).ok_or("no program path")?;
   let running = std::env::current_exe().map_err(|fault| format!("the program's own path: {fault}"))?;
-  let engine = config
-    .voice
-    .as_deref()
-    .map(|voice| VoiceEngine::new(voice, config.voice_token.as_deref()));
+  let slot = match &config.shared {
+    Some(shared) => SpeechSlot::of_machine(shared, config.slot_pace).unwrap_or_else(|why| {
+      say(&format!("no briefing is heard: {why}"));
+      None
+    }),
+    None => None,
+  };
+  let (heard_from, engine) = watch::channel(None);
   let (tell, mut heard_rx) = mpsc::unbounded_channel::<Event>();
   let seat = Seat::default();
   let held = matches!(output, Output::Panel).then(|| seat.clone());
-  hear(&config, engine.as_ref(), held, stop, &tell);
+  hear(&config, slot.map(|slot| (slot, heard_from)), held, stop, &tell);
 
   // The sound of the play the face answers, made ready once the breath before it is taken.
   let start = |play: Option<u64>, face: &Face, delay: Duration| {
-    let (Some(engine), Some(id)) = (&engine, play) else { return };
+    // The sound is asked of the engine that told the briefing.
+    let (Some(engine), Some(id)) = (engine.borrow().clone(), play) else { return };
     let Some(briefing) = face.briefing_of(id) else { return };
-    tokio::spawn(ready(engine.clone(), config.sound.clone(), id, briefing.id, delay, tell.clone()));
+    tokio::spawn(ready(engine, config.sound.clone(), id, briefing.id, delay, tell.clone()));
   };
 
   let seed = SystemTime::now()

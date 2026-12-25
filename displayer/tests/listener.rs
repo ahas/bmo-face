@@ -1,4 +1,4 @@
-//! The voice engine's event stream as the displayer reads it (docs/face.md, 「What it hears」; bmo-voice's
+//! The speech engine's event stream as the displayer reads it (docs/face.md, 「What it hears」; bmo-voice's
 //! `docs/boundary-api.md`, 「Events」 and 「Briefings」): which briefings a listener plays by itself and the
 //! face each shows, the stops, the cursor, freshness and the growing waits. The events are written in the
 //! shape the engine's `docs/openapi.json` states: `id`, `kind`, `at` and the member under `data`.

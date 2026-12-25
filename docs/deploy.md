@@ -74,13 +74,10 @@ declaration, `testbed.toml`; nothing here deploys itself.
   scope, so the unit's name finds only its starts and stops.
 - **Its settings** are set as `Environment=` lines in the unit's drop-in (`systemctl edit`), never in
   the repository (`docs/face.md`, 「Its settings」).
-- **It hears briefings from the voice engine,** on the loopback, under the face's key or, where that is
-  refused, with the engine's own token (`docs/face.md`, 「What it hears」): the drop-in names the engine's
-  address, the file its token stands in and the rooms whose summaries are spoken; a speech is spoken from
-  every room. The token file is the voice's own, the file under the shared data root's `env/` that the
-  voice's settings name as `token_file` (bmo-voice's `docs/boundary-api.md`, 「Settings」); the unit's user
-  reads it where it stands, and the drop-in names its path, never its value. The displayer signs in nowhere
-  and keeps no token of its own.
+- **It hears briefings from whoever fills `receiver/speech`,** on the loopback, under the face's key
+  (`docs/face.md`, 「What it hears」), which it reads under the shared data root as the face's server does; the
+  drop-in names the rooms whose summaries are spoken, and a speech is spoken from every room. The displayer
+  signs in nowhere and keeps no token of its own.
 
 ### Setting it up once
 
@@ -97,8 +94,7 @@ stands for a VT no getty or display manager uses.
    `sudo systemctl daemon-reload`.
 4. Its settings, in a drop-in: `sudo systemctl edit bmo-face-displayer@<user>.service` with
    `Environment=` lines (`docs/face.md`, 「Its settings」):
-   - `BMO_FACE_DISPLAYER_VOICE=<the voice engine's address>`, the `address` the voice's settings name;
-   - `BMO_FACE_DISPLAYER_VOICE_TOKEN_FILE=<the shared data root>/env/<the voice's token file>`;
+   - `BMO_DATA_DIR=<the shared data root>`, where it is not `~/.local/share/bmo/data`;
    - `BMO_FACE_DISPLAYER_ROOMS=<the owner's private room>`, the room's number as the engine keeps it, the one
      room whose summaries are spoken;
    - and any other where its default does not hold, for example `BMO_FACE_DISPLAYER_SOUND=off` where

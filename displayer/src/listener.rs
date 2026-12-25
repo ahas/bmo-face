@@ -1,5 +1,5 @@
-//! What the voice engine's event stream says, read as a listener reads it (docs/face.md, 「What it hears」;
-//! bmo-voice's `docs/boundary-api.md`, 「Events」 and 「Briefings」): the briefings a listener plays by
+//! What the speech engine's event stream says, read as a listener reads it (docs/face.md, 「What it hears」;
+//! bmo-app-sdk's `docs/slots.md`, 「receiver/speech」): the briefings a listener plays by
 //! itself, the rooms each is heard from, and the face each shows, the stops, the cursor a reconnecting stream resumes from, whether a
 //! briefing is still fresh, and how long to wait before trying again.
 
@@ -11,7 +11,7 @@ use serde_json::Value;
 /// The face server's saves stream says something, a keep frame at least, every five seconds; one silent
 /// for this long is taken as gone.
 pub const SILENCE: Duration = Duration::from_secs(20);
-/// The voice engine writes a comment line every fifteen seconds; a stream that carries nothing at all for
+/// The speech engine writes a comment line every fifteen seconds; a stream that carries nothing at all for
 /// this long is taken as gone.
 pub const ENGINE_SILENCE: Duration = Duration::from_secs(40);
 /// A briefing heard of later than this after it ended is not played.

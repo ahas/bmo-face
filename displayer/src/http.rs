@@ -1,4 +1,4 @@
-//! The displayer's calls over plain HTTP on the loopback, shared by the face server and the voice engine:
+//! The displayer's calls over plain HTTP on the loopback, shared by the face server and the speech engine:
 //! a `GET` with or without a bearer token, its answer read whole, and an event stream read off an
 //! answer's body, held alive by any byte it carries. A call waits for its answer; nothing here cuts one
 //! short.

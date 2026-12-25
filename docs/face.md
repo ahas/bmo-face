@@ -37,8 +37,8 @@ caller, the native displayer that draws it on a machine's own panel, and the ser
   and the listener stream were the old console's and went with the phone app; BMO's console answers
   none of the four routes below, so a display's sign-in fails and the web display hears no briefing
   and no presence. They wait for the briefing unit, the planned owner of a listener stream with
-  presence (bmo-chat's `docs/conventions.md`: the speech engine is bmo-voice, the briefings are
-  bmo-briefing). The native displayer does not take this road: it listens to the voice engine itself
+  presence (bmo-chat's `docs/conventions.md`: the briefings are
+  bmo-briefing). The native displayer does not take this road: it listens to the speech engine itself
   (「What it hears」).
 - **The road is BMO's own listener stream** — the one every listener hears briefings on. Nothing
   new is opened on BMO's side for the face; the face is one more listener.
@@ -81,7 +81,7 @@ caller, the native displayer that draws it on a machine's own panel, and the ser
 
 - **`tool.toml` at the repository's root declares the face as a tool of BMO's:** one entry,
   `face/expression`, the expression a briefing shows, for the system alone. It is never shown to a
-  session; the voice calls it through BMO's tool host, on the call protocol's first version.
+  session; the speech engine calls it through BMO's tool host, on the call protocol's first version.
 - **The road from the entry to the display is the listener stream:** BMO's briefing runner, as it
   files a briefing's event, calls the entry with the briefing's emotion on the host's control socket
   and puts the expression it answered on the event. The display reads it there like the rest of the
@@ -114,8 +114,7 @@ caller, the native displayer that draws it on a machine's own panel, and the ser
   the screen stands listed by the name it signed in with — forgets it and asks to sign in again.
 - **This server keeps no token and no password** of any screen's. It never sees a token except as a
   header it passes on.
-- **The native displayer signs in nowhere.** It reads the voice engine under the face's key, and
-  with the engine's own token where the engine refuses the key or none is held (「What it hears」).
+- **The native displayer signs in nowhere.** It reads the speech engine under the face's key alone (「What it hears」).
 - **The editor signs in with a BMO web account too,** checked here against BMO's `web_users`, which
   is opened read-only for that and nothing else. What follows the check is this server's own: a
   session in its own database, the `bmo_face` cookie on `/bmo-face` for seven days, and at most
@@ -715,9 +714,9 @@ drawn by the core as a crate, with as little beside it as a face needs.
 
 - **A display of its own, beside the web page.** It draws the document the page draws, read from
   this server, and the same drawings: the core answers both.
-- **A listener of the voice engine's.** It is the machine's own screen, a part of the face unit running
-  beside the units on the loopback, not a person's device: it hears briefings from the voice engine
-  directly, by the engine's documented API, under the face's key or the engine's token, and signs in nowhere.
+- **A listener of the speech engine's.** It is the machine's own screen, a part of the face unit running
+  beside the units on the loopback, not a person's device: it hears briefings from the speech engine
+  directly, by the slot's routes, under the face's key, and signs in nowhere.
 - **Straight to the panel.** It writes pixels into the kernel's display interface (DRM/KMS) itself:
   no window system, no compositor, no browser and no graphics toolkit run for it.
 - **One process, mostly asleep.** It draws only when the core says the drawing may change or when it
@@ -726,7 +725,7 @@ drawn by the core as a crate, with as little beside it as a face needs.
 ```mermaid
 flowchart TD
   S[this server: document, saves] --> D[bmo-face-displayer]
-  V[voice engine: briefing events, sounds] --> D
+  V[speech engine: briefing events, sounds] --> D
   G[gaze socket] --> D
   L[logind: the panel's card, its own VT] --> D
   D --> C[core: the drawing of each frame]
@@ -809,9 +808,9 @@ flowchart TD
 - **The expression document** from `GET /api/faces`, kept only when the core's check passes it, and
   read again whenever the saves stream names a version other than the one drawn (「The expression
   document」), the stream taken as gone after twenty seconds without a frame, keep frames included.
-- **The voice engine's event stream,** `GET /events` of the engine at the address its setting names,
-  narrowed to `briefing.ended` and `briefings.stopped`, with the bearer the last part of this list states (bmo-voice's
-  `docs/boundary-api.md`, 「Events」 and 「Briefings」). It first opens with no cursor, so it reads on
+- **The speech engine's event stream,** `GET /events` of whoever fills `receiver/speech` (bmo-app-sdk's
+  `docs/slots.md`),
+  narrowed to `briefing.ended` and `briefings.stopped`, with the face's key as the bearer. It first opens with no cursor, so it reads on
   from the live events, and opens again after the number of the last event read; a cursor the engine
   answers `410` for, its events no longer kept, is dropped and the stream reads on from the live ones.
   A stream that carries nothing at all for forty seconds — not an event, not the comment line the
@@ -850,14 +849,14 @@ flowchart TD
   no presence, so outside a briefing the panel rests from the moment it started, as the core reads a
   scene told nothing: `neutral` or the last briefing's face, then the `idle` face, then `sleepy`, at the
   document's `idle` settings (「The faces」).
-- **The engine's token** is read from the file its setting names each time the stream opens or a sound
-  is fetched, so a token put in place is taken without a restart; it is never written and never said
-  on the output. Where the face's key stands beside that file, as `identity/face.token`, each call goes
-  under the key first and once more under the token where the engine refuses the key.
-- **No engine named,** no briefing is heard and the engine is asked nothing; the face shows as ever.
+- **Who the engine is** is read off the account service the data root's `env/web.env` names, under the face's
+  key, `env/identity/face.token`, before each opening of the stream and at most once a minute. A briefing's
+  sound is asked of the engine that told of it.
+- **Nothing filling the slot,** or a machine that names no account service, no briefing is heard, nothing is
+  asked of any engine and nothing is said; the face shows as ever, and hears once the slot fills.
 - **Every road is opened again on every failure,** the first wait a second and each one after twice
   the last, up to a minute, for as long as the program runs: it never gives up and never ends on a
-  failure it can wait out. A token the engine refuses (401 or 403), a token file missing or empty, and
+  failure it can wait out. A key the engine refuses (401 or 403), a key file missing or empty, and
   an engine not answering are each tried again so, each said once on the output while it lasts.
 - **A new release.** Whenever the saves stream opens again — as it does after the server restarts on
   a deploy — the displayer compares the executable it was started from, followed through the deploy
@@ -906,8 +905,7 @@ Read from its environment, every one optional:
 | Variable | Holds | Default |
 |---|---|---|
 | `BMO_FACE_URL` | this server's address with its base path | `http://127.0.0.1:3217/bmo-face` |
-| `BMO_FACE_DISPLAYER_VOICE` | the voice engine's address | none: no briefing is heard |
-| `BMO_FACE_DISPLAYER_VOICE_TOKEN_FILE` | the path of the file the engine's token stands in | none: the stream waits, saying so |
+| `BMO_DATA_DIR` | the shared data root, which names the account service and holds the face's key | `~/.local/share/bmo/data` |
 | `BMO_FACE_DISPLAYER_ROOMS` | the rooms whose summaries are spoken, their numbers separated by commas; a speech is spoken from every room | every room's |
 | `BMO_FACE_DISPLAYER_DATA` | its data root, where the gaze socket stands without a runtime folder | `~/.local/share/bmo/data/face-displayer` |
 | `BMO_FACE_DISPLAYER_CARD` | the card, a path such as `/dev/dri/card1` | the first card with a connected connector that is handed over |
@@ -954,7 +952,7 @@ Read from its environment, every one optional:
   or a resumed seat.
 - **No Opus output gain.** The Ogg stream's output gain is not applied, as the voice's encoder writes
   none.
-- **Plain HTTP only** to this server and to the voice engine, both on the loopback.
+- **Plain HTTP only** to this server and to the speech engine, both on the loopback.
 
 ### Tested
 
@@ -966,12 +964,12 @@ tell — which briefings play, the face of each, the stops — the cursor, the f
 waits, the Ogg Opus decoding of a fixture, the face told what is heard — a briefing played once, a late
 one left, one waiting behind another and following it, a stop of its room or of every room, idle
 without presence, a document the check refuses — and the whole program against a stand-in face server
-and a stand-in voice engine, whose events and briefings take the shapes the engine's `docs/openapi.json`
-states: the document and a save heard drawn, a fresh summary's sound fetched and spoken and a late one
+and a stand-in speech engine, whose events and briefings take the shapes the routes of `docs/slots.md`
+state: the document and a save heard drawn, a fresh summary's sound fetched and spoken and a late one
 left, a stop silencing the room speaking and what waits behind, the stream opened again after its last
-event and from the live ones once the engine answers `410`, a refused token tried again with growing
-waits while the program runs on, the rooms named alone spoken, nothing asked of the engine while none
-is named, and the gaze socket's lines.
+event and from the live ones once the engine answers `410`, a refused key tried again with growing
+waits while the program runs on, the rooms named alone spoken, nothing asked while the slot is empty and
+the stream opened once it fills, and the gaze socket's lines.
 
 ## The screens' shared style
 

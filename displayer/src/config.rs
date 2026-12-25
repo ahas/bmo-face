@@ -8,6 +8,10 @@ use std::time::Duration;
 const FACE_URL: &str = "http://127.0.0.1:3217/bmo-face";
 /// The data root under the home folder when none is named: beside BMO's other units' data.
 const DATA_UNDER_HOME: &str = ".local/share/bmo/data/face-displayer";
+/// BMO's shared data root under the home folder when `BMO_DATA_DIR` names none.
+const SHARED_UNDER_HOME: &str = ".local/share/bmo/data";
+/// How often the speech slot is read again where the settings name no other pace.
+const SLOT_PACE: Duration = Duration::from_secs(60);
 /// The gaze socket's file name, in the runtime folder or else the data root.
 const GAZE_SOCKET: &str = "bmo-face-gaze.sock";
 const DATA_GAZE_SOCKET: &str = "gaze.sock";
@@ -62,10 +66,10 @@ impl ModeWish {
 pub struct Config {
   /// The face server's address with its base path, without a trailing slash.
   pub face_url: String,
-  /// The voice engine's address, without a trailing slash; none hears no briefing.
-  pub voice: Option<String>,
-  /// The file the voice engine's token stands in.
-  pub voice_token: Option<PathBuf>,
+  /// The data root that names the account service and holds the face's key; none hears no briefing.
+  pub shared: Option<PathBuf>,
+  /// How often the speech slot is read again.
+  pub slot_pace: Duration,
   /// The rooms whose summaries are spoken, every room's where none is named; a speech is spoken from every
   /// room.
   pub rooms: Vec<i64>,
@@ -86,6 +90,9 @@ impl Config {
   /// The settings a lookup answers, as the environment would.
   pub fn from_lookup(lookup: impl Fn(&str) -> Option<String>) -> Result<Config, String> {
     let home = lookup("HOME").map(PathBuf::from);
+    let shared = lookup("BMO_DATA_DIR")
+      .map(PathBuf::from)
+      .or_else(|| home.as_ref().map(|home| home.join(SHARED_UNDER_HOME)));
     let data = match lookup("BMO_FACE_DISPLAYER_DATA") {
       Some(data) => PathBuf::from(data),
       None => home.ok_or("neither BMO_FACE_DISPLAYER_DATA nor HOME is set")?.join(DATA_UNDER_HOME),
@@ -112,22 +119,22 @@ impl Config {
         .map_err(|_| format!("BMO_FACE_DISPLAYER_ROOMS is not a list of room numbers: {rooms}"))?,
       None => Vec::new(),
     };
-    let first_retry = match lookup("BMO_FACE_DISPLAYER_RETRY_MS") {
-      Some(ms) => Duration::from_millis(
-        ms.parse()
-          .map_err(|_| format!("BMO_FACE_DISPLAYER_RETRY_MS is not a count of milliseconds: {ms}"))?,
-      ),
-      None => FIRST_RETRY,
+    let millis = |name: &str, unnamed: Duration| match lookup(name) {
+      Some(ms) => ms
+        .parse()
+        .map(Duration::from_millis)
+        .map_err(|_| format!("{name} is not a count of milliseconds: {ms}")),
+      None => Ok(unnamed),
     };
+    let first_retry = millis("BMO_FACE_DISPLAYER_RETRY_MS", FIRST_RETRY)?;
+    let slot_pace = millis("BMO_FACE_DISPLAYER_SLOT_MS", SLOT_PACE)?;
     Ok(Config {
       face_url: lookup("BMO_FACE_URL")
         .unwrap_or_else(|| FACE_URL.to_owned())
         .trim_end_matches('/')
         .to_owned(),
-      voice: lookup("BMO_FACE_DISPLAYER_VOICE")
-        .map(|voice| voice.trim().trim_end_matches('/').to_owned())
-        .filter(|voice| !voice.is_empty()),
-      voice_token: lookup("BMO_FACE_DISPLAYER_VOICE_TOKEN_FILE").map(PathBuf::from),
+      shared,
+      slot_pace,
       rooms,
       card: lookup("BMO_FACE_DISPLAYER_CARD").map(PathBuf::from),
       connector: lookup("BMO_FACE_DISPLAYER_CONNECTOR"),
