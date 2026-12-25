@@ -240,8 +240,11 @@ impl Bench {
     let shared = scratch.path().join("shared");
     std::fs::create_dir_all(shared.join("env/identity")).expect("the keys' folder");
     std::fs::write(shared.join("env/identity/face.token"), format!("{KEY}\n")).expect("the key written");
-    std::fs::write(shared.join("env/web.env"), format!("WEB_ADDRESS=http://{address}\nWEB_TOKEN=web-token\n"))
-      .expect("the account service named");
+    std::fs::write(
+      shared.join("env/web.env"),
+      format!("WEB_ADDRESS=http://{address}\nWEB_TOKEN=web-token\n"),
+    )
+    .expect("the account service named");
     let mut settings = vec![
       ("BMO_FACE_URL", format!("http://{address}/bmo-face")),
       ("BMO_DATA_DIR", shared.display().to_string()),

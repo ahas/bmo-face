@@ -159,7 +159,9 @@ async fn listen(
             None
           }
           Err(Unasked::Fault(Fault::Status(hyper::StatusCode::GONE))) => {
-            say("the speech engine keeps the events past the cursor no longer; reading on from the live ones");
+            say(
+              "the speech engine keeps the events past the cursor no longer; reading on from the live ones",
+            );
             cursor.gone();
             None
           }
