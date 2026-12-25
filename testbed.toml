@@ -107,3 +107,15 @@ sed -n 's/^WEB_TOKEN=\(.*\)/header = "Authorization: Bearer \1"/p' "$accounts" |
 # generated screen and the console bundle, and the tool entry's manifest and schemas the registration places.
 [artifact]
 keep = ["client/.output", "tool.toml", "expression.json", "expression-shown.json"]
+
+# The lines an earlier install wrote into the console's environment, which finds this service by its attachment:
+# taken out once the service answers.
+[[deploy.step]]
+id = "retired-console-lines"
+phase = "after-health"
+command = '''
+set -eu
+console="${BMO_DATA_DIR:-$HOME/.local/share/bmo/data}/env/web-console.env"
+[ -f "$console" ] || exit 0
+sed -i --follow-symlinks -e '/^FACE_ADDRESS=/d' -e '/^FACE_TOKEN=/d' "$console"
+'''

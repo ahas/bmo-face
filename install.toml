@@ -57,16 +57,6 @@ location /bmo-face/ {
 }
 '''
 
-[[line]]
-file = "env/web-console.env"
-key = "FACE_ADDRESS"
-value = "http://127.0.0.1:{{port.face.server}}/bmo-face"
-
-[[line]]
-file = "env/web-console.env"
-key = "FACE_TOKEN"
-value = "{{token.face.console}}"
-
 # This machine's nginx serves the proxy locations the install wrote.
 [[verify]]
 id = "proxy"
