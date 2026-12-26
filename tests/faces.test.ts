@@ -6,7 +6,7 @@ import { FaceScene, FACTS, hear, poses, sampleVoice } from "../src/core";
 import { checkFaceDocument, DEFAULT_FACES, EMOTIONS, EYE_VOICE, FACE_NAMES, faceFor, FALLBACK_FACE, PAINTS, STATES } from "../src/faces";
 
 import type { Heard } from "../src/core";
-import { sourceHash } from "../scripts/core";
+import { lockedForCore, sourceHash } from "../scripts/core";
 
 // The expression document as the screen holds it, and the core it hands on (docs/face.md, 「The face's
 // core」). What the core answers is held by the core's own tests; these hold the screen's statement of the
@@ -18,6 +18,19 @@ describe("the core's WebAssembly build", () => {
     const standing = readFileSync(join(import.meta.dir, "..", "src", "wasm", "sources.sha256"), "utf8").trim();
 
     expect(standing === sourceHash(), "src/wasm/ is not built from the core as it stands; run bun scripts/core.ts").toBe(true);
+  });
+
+  test("is due for a change of what the core takes from the lockfile, and for no other", () => {
+    const lock = (libm: string, other: string) =>
+      [
+        `[[package]]\nname = "bmo-face-core"\nversion = "0.0.0"\ndependencies = ["libm"]`,
+        `[[package]]\nname = "libm"\nversion = "${libm}"`,
+        `[[package]]\nname = "bmo-face-server"\nversion = "0.0.0"\ndependencies = ["bmo-face-core", "other"]`,
+        `[[package]]\nname = "other"\nversion = "${other}"`
+      ].join("\n\n");
+
+    expect(lockedForCore(lock("1.0.0", "2.0.0"))).toEqual(lockedForCore(lock("1.0.0", "1.0.0")));
+    expect(lockedForCore(lock("1.0.1", "1.0.0"))).not.toEqual(lockedForCore(lock("1.0.0", "1.0.0")));
   });
 });
 

@@ -569,7 +569,8 @@ drawings it stands between — which is where a hook would grow.
   types, the module's bytes written into a JavaScript module, and the hash of the sources it was made
   from. `bun scripts/core.ts` makes it again — `cargo rustc` for `wasm32-unknown-unknown` under the
   workspace's size-optimised `wasm` profile, then `wasm-bindgen` at the version the crate locks — and the
-  root's test fails while the build is not made from the core's sources as they stand. The screen
+  root's test fails while the build is not made from the core's sources as they stand, the lockfile's
+  entries the core takes among them and no other crate's. The screen
   imports it through `src/core.ts`, which instantiates it on import and types what it answers; the
   binding hands JSON text and plain numbers across and holds no logic.
 - **Tested** by its own tests, natively: the check and its refusals, what a document lacks taken from the default, the geometry, every blend of every two default faces, the

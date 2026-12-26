@@ -23,19 +23,45 @@ function filesUnder(folder: URL): URL[] {
 }
 
 // Each named against this module's address, so the change check runs the hash's test where one of them changes.
-const manifests = [
-  new URL("../Cargo.toml", import.meta.url),
-  new URL("../Cargo.lock", import.meta.url),
-  new URL("../core/Cargo.toml", import.meta.url)
-];
+const manifests = [new URL("../Cargo.toml", import.meta.url), new URL("../core/Cargo.toml", import.meta.url)];
+const lockfile = new URL("../Cargo.lock", import.meta.url);
 const coreSources = new URL("../core/src/", import.meta.url);
 
-/** What the build reads: the workspace's manifest and lockfile, and the core's manifest and sources. */
+interface LockedPackage {
+  name: string;
+  version: string;
+  checksum?: string;
+  dependencies?: string[];
+}
+
+/** The lockfile's entries the core is built from, the core's own among them, one line each in order; an entry
+ * only another crate of the workspace takes is no part of the build. */
+export function lockedForCore(lock: string): string[] {
+  const { package: packages } = Bun.TOML.parse(lock) as { package: LockedPackage[] };
+  const taken = new Set<LockedPackage>();
+  const due = ["bmo-face-core"];
+
+  for (let named = due.pop(); named !== undefined; named = due.pop()) {
+    const [name, version] = named.split(" ");
+
+    for (const found of packages.filter((one) => one.name === name && (version === undefined || one.version === version))) {
+      if (taken.has(found)) continue;
+      taken.add(found);
+      due.push(...(found.dependencies ?? []));
+    }
+  }
+
+  if (taken.size === 0) throw new Error("Cargo.lock holds no bmo-face-core.");
+
+  return [...taken].map(({ name, version, checksum, dependencies }) => [name, version, checksum ?? "", ...(dependencies ?? [])].join(" ")).sort();
+}
+
+/** The files the build reads: the workspace's manifest, and the core's manifest and sources. */
 function sources(): string[] {
   return [...manifests, ...filesUnder(coreSources)].map((file) => relative(root, fileURLToPath(file))).sort();
 }
 
-/** The hash of what the build reads, each file by its path and its bytes. */
+/** The hash of what the build reads: each file by its path and its bytes, and the core's entries of the lockfile. */
 export function sourceHash(): string {
   const hash = createHash("sha256");
 
@@ -44,6 +70,8 @@ export function sourceHash(): string {
     hash.update(readFileSync(join(root, path)));
     hash.update("\0");
   }
+
+  hash.update(lockedForCore(readFileSync(lockfile, "utf8")).join("\n"));
 
   return hash.digest("hex");
 }
