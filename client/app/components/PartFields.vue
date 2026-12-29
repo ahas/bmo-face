@@ -42,7 +42,7 @@
           </AppTooltip>
         </div>
 
-        <p v-if="node === null" class="text-sm text-muted">{{ t("face.edit.fields.node_none") }}</p>
+        <EmptyState v-if="node === null" :text="t('face.edit.fields.node_none')" />
         <template v-else>
           <UFormField v-for="row in rows" :key="row.kind" :label="t(`face.edit.fields.${row.kind}`)">
             <div class="grid grid-cols-2 gap-2">
@@ -88,6 +88,8 @@
 
 <script setup lang="ts">
 import { LIMITS, PAINTS } from "#faces";
+
+import EmptyState from "bmo-ui/app/components/EmptyState.vue";
 
 import ChoiceSelect from "~/components/ChoiceSelect.vue";
 import { addNode, moveHandle, removeNode, setClosed, setSmooth } from "~/domain/part";

@@ -1009,6 +1009,8 @@ the stream opened once it fills, and the gaze socket's lines.
     their foot, the `--bmo-create-room` token, so on a phone the face is drawn, and the drawer's last
     fields scroll, clear of it. The token is nought on a wide screen; the
     console answers it on the console screen, and the standalone screens' stylesheet states it.
+- **A list with nothing in it says so with bmo-ui's `EmptyState`** (bmo-ui's `docs/components.md`,
+  「An empty place」), which both screens take from the layer.
 - **A page that cannot be shown is bmo-ui's error page** (bmo-ui's `docs/components.md`, 「The error page」),
   never the framework's: a path under the prefix no screen answers, and any error that stands in place of a
   screen, draws the layer's `ErrorScreen`, which the standalone screens import whole from the packed layer rather

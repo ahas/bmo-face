@@ -1,6 +1,7 @@
 @import "tailwindcss";
 @import "@nuxt/ui";
 @source "../../../node_modules/bmo-ui/app/components/ErrorScreen.vue";
+@source "../../../node_modules/bmo-ui/app/components/EmptyState.vue";
 
 /* The height of the window, which bmo-ui's error screen stands in. */
 :root {
