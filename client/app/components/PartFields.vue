@@ -4,7 +4,7 @@
       <UButton icon="i-material-symbols-arrow-back" color="neutral" variant="ghost" :label="t('face.edit.action.outline')" @click="emit('leave')" />
     </div>
 
-    <p v-if="part === null" class="text-sm text-muted">{{ empty ? t("face.edit.fields.empty") : t("face.edit.fields.none") }}</p>
+    <EmptyState v-if="part === null" :text="empty ? t('face.edit.fields.empty') : t('face.edit.fields.none')" />
 
     <template v-else>
       <section class="flex flex-col gap-4">
