@@ -184,3 +184,29 @@ fn korean_is_read_by_its_letters() {
   assert_eq!(voices[8], Voice::Closing);
   assert_eq!(voice_at(&cues, 9), None);
 }
+
+#[test]
+fn a_letter_of_another_script_is_read_as_it_is_spelled_in_latin_letters() {
+  let start = |text: &str| {
+    let cues = [Cue {
+      from: 0,
+      to: 6,
+      text: text.to_owned(),
+    }];
+    voice_at(&cues, 0)
+  };
+  // Hiragana ma, then Cyrillic em and o.
+  assert_eq!(start("\u{307e}"), Some(Voice::Closing));
+  assert_eq!(start("\u{43c}\u{43e}"), Some(Voice::Closing));
+  assert_eq!(start("\u{43e}\u{43c}"), Some(Voice::Rounded));
+}
+
+#[test]
+fn a_cue_holding_a_han_character_leaves_the_mouth_to_the_sound() {
+  let cues = [Cue {
+    from: 0,
+    to: 6,
+    text: "\u{307e}\u{6c49}".to_owned(),
+  }];
+  assert_eq!(voice_at(&cues, 0), None);
+}

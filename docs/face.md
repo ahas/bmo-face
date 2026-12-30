@@ -329,7 +329,9 @@ caller, the native displayer that draws it on a machine's own panel, and the ser
   them. A rounded vowel (O, U, W) moves the roundness `cues` of the way to round, an open vowel (A) the
   same share to wide, and the lips meeting (P, B, M) close the openness by `cues`. Korean is read the
   same way by extrapolation: ㅁ, ㅂ, ㅃ and ㅍ close the lips at a syllable's start or end, ㅗ, ㅜ
-  and the vowels built on them round them, ㅏ and ㅑ open them. Today's briefings carry no timed text.
+  and the vowels built on them round them, ㅏ and ㅑ open them. A letter of any other script is read as it
+  is spelled in Latin letters. A cue holding a Han character does not bend the mouth, since the writing
+  does not tell its sound. Today's briefings carry no timed text.
 - **Nothing is chance.** The same sound, document and face draw the same mouth at every caller; no
   seed reaches the speaking.
 - **The face follows the briefing while the mouth talks.** The briefing's expression selects the face

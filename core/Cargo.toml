@@ -24,6 +24,10 @@ rustfft = { version = "6.4.1", default-features = false }
 # The analysis' logarithms and cosines from the one pure-Rust implementation on every target, where the
 # platform's own differ in their last bit between the native and the WebAssembly builds.
 libm = "0.2.16"
+# A letter of another script spelled in Latin letters, and the script a letter is of: how the mouth reads
+# timed text in any language.
+any_ascii = "0.3.3"
+unicode-script = "0.5"
 # Held to the version of the `wasm-bindgen` command the build runs, which must be the same.
 wasm-bindgen = { version = "=0.2.126", optional = true }
 

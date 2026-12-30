@@ -3,11 +3,16 @@
 //! an open vowel, a pause.
 //!
 //! A cue is a run of text and the frames of the sound it is spoken over; its sounds are spread evenly
-//! across them, one unit a syllable of Korean or a letter of English, a space a pause. English is read
+//! across them, one unit a syllable of Korean or a letter of any other script as it is spelled in Latin
+//! letters, a space a pause. A cue holding a Han character says nothing by its text, since the writing
+//! does not tell the sound. Latin letters are read
 //! as the animation was measured: P, B and M close the lips, O, U and W round them, A opens them. Korean
 //! is read the same way by extrapolation, never measured: a syllable whose first consonant is mieum,
 //! bieup, ssangbieup or pieup starts closed, one whose last consonant is mieum, bieup or pieup ends
 //! closed, the vowels o, u and their compounds are rounded, and a and ya are open.
+
+use any_ascii::any_ascii_char;
+use unicode_script::{Script, UnicodeScript};
 
 /// The sound a unit of text says.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -74,30 +79,30 @@ fn letter(one: char) -> Voice {
   }
 }
 
-/// The units a text is spoken as; what is neither a letter, a syllable nor a space says nothing.
+/// The units a text is spoken as; what is neither a letter, a syllable nor a space says nothing, and so
+/// does a letter of Korean standing outside a syllable.
 fn units(text: &str) -> Vec<Unit> {
-  text
-    .chars()
-    .filter_map(|one| {
-      let code = one as u32;
-      if SYLLABLES.contains(&code) {
-        Some(syllable(code))
-      } else if one.is_ascii_alphabetic() {
-        Some([letter(one); 3])
-      } else if one.is_whitespace() {
-        Some([Voice::Silence; 3])
-      } else {
-        None
-      }
-    })
-    .collect()
+  let mut units = Vec::new();
+  for one in text.chars() {
+    let code = one as u32;
+    if SYLLABLES.contains(&code) {
+      units.push(syllable(code));
+    } else if one.is_whitespace() {
+      units.push([Voice::Silence; 3]);
+    } else if one.is_alphabetic() && one.script() != Script::Hangul {
+      let spelled = any_ascii_char(one).chars().filter(char::is_ascii_alphabetic);
+      units.extend(spelled.map(|latin| [letter(latin); 3]));
+    }
+  }
+  units
 }
 
-/// The sound the cues say at a frame of the sound; none where no cue stands over it.
+/// The sound the cues say at a frame of the sound; none where no cue stands over it, or its text does not
+/// tell the sound.
 pub fn voice_at(cues: &[Cue], frame: i64) -> Option<Voice> {
   let cue = cues.iter().find(|cue| cue.from <= frame && frame < cue.to)?;
   let units = units(&cue.text);
-  if units.is_empty() {
+  if units.is_empty() || cue.text.chars().any(|one| one.script() == Script::Han) {
     return None;
   }
   // Each unit is spoken over an equal share of the cue's frames, in thirds.
