@@ -73,6 +73,8 @@ pub struct Config {
   /// The rooms whose summaries are spoken, every room's where none is named; a speech is spoken from every
   /// room.
   pub rooms: Vec<i64>,
+  /// The agent whose face this is, whose lines alone move it; every agent's where none is named.
+  pub agent: Option<String>,
   pub card: Option<PathBuf>,
   pub connector: Option<String>,
   pub mode: Option<ModeWish>,
@@ -136,6 +138,9 @@ impl Config {
       shared,
       slot_pace,
       rooms,
+      agent: lookup("BMO_FACE_DISPLAYER_AGENT")
+        .map(|agent| agent.trim().to_owned())
+        .filter(|agent| !agent.is_empty()),
       card: lookup("BMO_FACE_DISPLAYER_CARD").map(PathBuf::from),
       connector: lookup("BMO_FACE_DISPLAYER_CONNECTOR"),
       mode,

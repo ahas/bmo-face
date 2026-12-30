@@ -20,6 +20,7 @@ fn briefing(id: i64, chat_id: i64, face: &str, ended_at: f64) -> Briefing {
     id,
     chat_id,
     played: Played::Summary,
+    asked_by: None,
     face: Showing::Face(face.to_owned()),
     ended_at,
   }
@@ -49,7 +50,7 @@ fn spoken(face: &Face, play: u64) -> Option<i64> {
 #[test]
 fn a_fresh_briefing_plays_once_and_a_late_one_not_at_all() {
   let origin = Instant::now();
-  let mut face = Face::new(1, origin);
+  let mut face = Face::new(1, origin, None);
   assert_eq!(face.briefing(briefing(9, 1, EMOTIONS[1], NOW - 120_001.0), NOW), None, "late");
   let play = face.briefing(briefing(10, 1, EMOTIONS[1], NOW - 5_000.0), NOW).expect("fresh");
   assert_eq!(spoken(&face, play), Some(10));
@@ -60,7 +61,7 @@ fn a_fresh_briefing_plays_once_and_a_late_one_not_at_all() {
 #[test]
 fn a_briefing_heard_while_another_speaks_waits_and_follows_it() {
   let origin = Instant::now();
-  let mut face = Face::new(1, origin);
+  let mut face = Face::new(1, origin, None);
   let first = face.briefing(briefing(10, 1, EMOTIONS[1], NOW), NOW).expect("fresh");
   assert_eq!(face.briefing(briefing(11, 1, EMOTIONS[2], NOW), NOW), None, "waits");
   assert_eq!(face.briefing(briefing(12, 2, EMOTIONS[3], NOW), NOW), None, "waits");
@@ -77,7 +78,7 @@ fn a_briefing_heard_while_another_speaks_waits_and_follows_it() {
 #[test]
 fn the_sound_is_heard_the_lead_after_the_next_frame_or_later_where_the_device_needs() {
   let origin = Instant::now();
-  let mut face = Face::new(1, origin);
+  let mut face = Face::new(1, origin, None);
   let id = face.briefing(briefing(10, 1, EMOTIONS[2], NOW), NOW).expect("fresh");
   let at = origin + Duration::from_secs(3);
   let target = face.speak(id, voice(48), 0.0, at).expect("still the one to speak");
@@ -94,7 +95,7 @@ fn the_sound_is_heard_the_lead_after_the_next_frame_or_later_where_the_device_ne
 #[test]
 fn a_stop_silences_its_room_and_what_of_it_ended_before() {
   let origin = Instant::now();
-  let mut face = Face::new(1, origin);
+  let mut face = Face::new(1, origin, None);
   let id = face.briefing(briefing(10, 1, EMOTIONS[1], NOW - 1_000.0), NOW).expect("fresh");
   face.speak(id, voice(480), 0.0, origin);
   face.briefing(briefing(11, 1, EMOTIONS[1], NOW - 900.0), NOW);
@@ -127,7 +128,7 @@ fn a_stop_silences_its_room_and_what_of_it_ended_before() {
 #[test]
 fn a_stop_of_every_room_silences_them_all() {
   let origin = Instant::now();
-  let mut face = Face::new(1, origin);
+  let mut face = Face::new(1, origin, None);
   let id = face.briefing(briefing(10, 1, EMOTIONS[1], NOW - 1_000.0), NOW).expect("fresh");
   face.briefing(briefing(11, 2, EMOTIONS[1], NOW - 900.0), NOW);
   assert_eq!(face.silence(None, NOW - 500.0, NOW, origin), None);
@@ -143,7 +144,7 @@ fn a_stop_of_every_room_silences_them_all() {
 #[test]
 fn a_sleeping_face_speaks_with_the_briefings_face() {
   let origin = Instant::now();
-  let mut face = Face::new(1, origin);
+  let mut face = Face::new(1, origin, None);
   let at = origin + Duration::from_secs(31 * 60);
   assert_eq!(face.face_at(at), ASLEEP);
   let id = face.briefing(briefing(10, 1, EMOTIONS[1], NOW), NOW).expect("fresh");
@@ -154,7 +155,7 @@ fn a_sleeping_face_speaks_with_the_briefings_face() {
 #[test]
 fn a_briefing_naming_an_unknown_emotion_leaves_the_face_as_it_stands() {
   let origin = Instant::now();
-  let mut face = Face::new(1, origin);
+  let mut face = Face::new(1, origin, None);
   let at = origin + Duration::from_secs(11 * 60);
   assert_eq!(face.face_at(at), IDLE);
   let mut unknown = briefing(10, 1, FALLBACK, NOW);
@@ -164,9 +165,74 @@ fn a_briefing_naming_an_unknown_emotion_leaves_the_face_as_it_stands() {
   assert_eq!(face.face_at(target), IDLE);
 }
 
+/// A briefing `agent` asked for.
+fn asked(id: i64, face: &str, agent: Option<&str>) -> Briefing {
+  Briefing {
+    asked_by: agent.map(str::to_owned),
+    ..briefing(id, 1, face, NOW)
+  }
+}
+
+/// Holds two faces to the same drawing at every frame of a stretch.
+fn assert_alike(one: &mut Face, other: &mut Face, from: Instant, frames: u32) {
+  for step in 0..frames {
+    let at = from + frame() * step;
+    assert_eq!(one.drawing(at), other.drawing(at), "frame {step}");
+  }
+}
+
+#[test]
+fn another_agents_line_is_timed_and_leaves_the_face_as_it_was() {
+  let origin = Instant::now();
+  let agent = Some("agent-a".to_owned());
+  let mut quiet = Face::new(1, origin, agent.clone());
+  let mut face = Face::new(1, origin, agent);
+
+  for (briefing_id, asker) in [(10, Some("agent-b")), (11, None)] {
+    let at = origin + Duration::from_secs(briefing_id as u64);
+    let id = face.briefing(asked(briefing_id, EMOTIONS[1], asker), NOW).expect("fresh");
+    let target = face.speak(id, voice(48), 0.0, at).expect("its sound is still timed");
+    assert!(target > at);
+    assert_alike(&mut quiet, &mut face, at, 60);
+    let ended = at + frame() * 60;
+    face.ended(id, ended);
+    assert_alike(&mut quiet, &mut face, ended, 60);
+  }
+
+  // The agent's own line moves it, and another's in the moments after leaves it as it then stands.
+  let at = origin + Duration::from_secs(20);
+  for face in [&mut quiet, &mut face] {
+    let id = face.briefing(asked(12, EMOTIONS[2], Some("agent-a")), NOW).expect("fresh");
+    face.speak(id, voice(48), 0.0, at).expect("still the one to speak");
+    face.ended(id, at + frame() * 60);
+  }
+  let after = at + frame() * 61;
+  let id = face.briefing(asked(13, EMOTIONS[3], Some("agent-b")), NOW).expect("fresh");
+  face.speak(id, voice(24), 0.0, after).expect("still the one to speak");
+  assert_alike(&mut quiet, &mut face, after, 30);
+  face.ended(id, after + frame() * 30);
+  assert_alike(&mut quiet, &mut face, after + frame() * 30, 60);
+}
+
+#[test]
+fn the_agents_own_line_follows_anothers_and_shows_its_face() {
+  let origin = Instant::now();
+  let agent = Some("agent-a".to_owned());
+  let mut quiet = Face::new(1, origin, agent.clone());
+  let mut face = Face::new(1, origin, agent);
+  let other = face.briefing(asked(10, EMOTIONS[1], Some("agent-b")), NOW).expect("fresh");
+  face.speak(other, voice(48), 0.0, origin).expect("timed");
+  assert_eq!(face.briefing(asked(11, EMOTIONS[2], Some("agent-a")), NOW), None, "waits");
+  let ended = origin + frame() * 60;
+  let own = face.ended(other, ended).expect("the agent's own follows");
+  let target = face.speak(own, voice(48), 0.0, ended).expect("still the one to speak");
+  assert_eq!(face.face_at(target), EMOTIONS[2]);
+  assert_ne!(face.drawing(target), quiet.drawing(target));
+}
+
 #[test]
 fn a_document_is_taken_only_when_the_check_passes_it_and_it_names_its_version() {
-  let mut face = Face::new(1, Instant::now());
+  let mut face = Face::new(1, Instant::now(), None);
   let mut document = bmo_face_core::default::document().to_json();
   assert!(face.document(&document).is_err(), "no version");
   document["savedAt"] = json!(5);

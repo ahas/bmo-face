@@ -29,6 +29,7 @@ fn ended(face: &str) -> Heard {
     id: 41,
     chat_id: 3,
     played: Played::Summary,
+    asked_by: None,
     face: Showing::Face(face.to_owned()),
     ended_at: 2_000.0,
   })
@@ -107,6 +108,23 @@ fn a_speech_is_heard_from_every_room_and_a_summary_from_the_rooms_named() {
   assert!(!summarised.heard_from(&named), "a summary from a room not named");
   assert!(summarised.heard_from(&[]), "a summary where no room is named");
   assert!(summarised.heard_from(&[-900]), "a summary from a room named");
+}
+
+#[test]
+fn a_briefing_names_the_agent_that_asked_for_it_where_the_engine_tells_one() {
+  let asked_by = |briefing: Value| match event("briefing.ended", briefing) {
+    Heard::Briefing(briefing) => briefing.asked_by,
+    other => panic!("heard: {other:?}"),
+  };
+  for kind in ["summary", "speech"] {
+    let mut briefing = summary();
+    briefing["kind"] = json!(kind);
+    assert_eq!(asked_by(briefing.clone()), None, "{kind}, no field");
+    briefing["askedBy"] = Value::Null;
+    assert_eq!(asked_by(briefing.clone()), None, "{kind}, null");
+    briefing["askedBy"] = json!("agent-a");
+    assert_eq!(asked_by(briefing), Some("agent-a".to_owned()), "{kind}");
+  }
 }
 
 // "a sound the engine made that is no briefing, a generated voice among them, never reaches the face"

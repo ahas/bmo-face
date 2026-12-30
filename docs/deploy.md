@@ -75,9 +75,9 @@ declaration, `testbed.toml`; nothing here deploys itself.
 - **Its settings** are set as `Environment=` lines in the unit's drop-in (`systemctl edit`), never in
   the repository (`docs/face.md`, 「Its settings」).
 - **It hears briefings from whoever fills `receiver/speech`,** on the loopback, under the face's key
-  (`docs/face.md`, 「What it hears」), which it reads under the shared data root as the face's server does; the
-  drop-in names the rooms whose summaries are spoken, and a speech is spoken from every room. The displayer
-  signs in nowhere and keeps no token of its own.
+  (`docs/face.md`, 「What it hears」), which it reads under the shared data root as the face's server does;
+  the drop-in names the rooms whose summaries are spoken, a speech being played from every room, and the
+  agent whose lines alone move the face. The displayer signs in nowhere and keeps no token of its own.
 
 ### Setting it up once
 
@@ -97,6 +97,7 @@ stands for a VT no getty or display manager uses.
    - `BMO_DATA_DIR=<the shared data root>`, where it is not `~/.local/share/bmo/data`;
    - `BMO_FACE_DISPLAYER_ROOMS=<the owner's private room>`, the room's number as the engine keeps it, the one
      room whose summaries are spoken;
+   - `BMO_FACE_DISPLAYER_AGENT=<the agent whose face it is>`, the one agent whose lines move the face;
    - and any other where its default does not hold, for example `BMO_FACE_DISPLAYER_SOUND=off` where
      nothing should be heard.
 5. Starting it now and at every boot: `sudo systemctl enable --now bmo-face-displayer@<user>.service`;

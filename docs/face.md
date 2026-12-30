@@ -818,22 +818,26 @@ flowchart TD
   answers `410` for, its events no longer kept, is dropped and the stream reads on from the live ones.
   A stream that carries nothing at all for forty seconds — not an event, not the comment line the
   engine writes every fifteen — is taken as gone.
-- **Which briefings it speaks,** as the engine states a listener plays them by itself: a `briefing.ended`
-  of a `summary` or a `speech` that is `done`, that the engine spoke — it names a synthesis — and whose
-  `plays` holds. A summary is a line's gist, as the web console's player reads it too; a speech is the agent
+- **Which briefings it speaks,** as the engine states a listener plays them by itself: a `briefing.ended` of
+  a `summary` or a `speech` that is `done`, that the engine spoke — it names a synthesis — and whose `plays`
+  holds. A summary is a line's gist, as the web console's player reads it too; a speech is the agent
   speaking as itself in a room, its answer said aloud as a voice note, which the console's player leaves to
-  the room and the face speaks. Every other sound the engine makes, a voice generated through its own tool
-  among them, is a synthesis and no briefing, so it never reaches the face. It leaves one it hears of more than two minutes after
-  it ended (its `finishedAt`, else the event's moment, read against this machine's clock, which the
-  engine on the loopback shares), one already taken, and one that ended at or before a stop of its room
-  or of every room. A `full` reading plays only when somebody asks for it, and nothing on the panel
-  asks.
-- **Which rooms.** A speech is spoken from every room, since the face speaks whenever its agent speaks as
-  itself. Its setting names the rooms whose summaries it speaks, by the numbers the engine keeps them under;
-  where it names none, every room's. The live deployment names the owner's private
-  room alone: a summary goes to the owner's private room, and to another room only where that room's
-  own setting asks for it (bmo-receiver's `docs/voiced-notices.md`, 「The rule」), and the panel stands
-  on the owner's own machine, so a summary another room asks for is heard in that room and not here.
+  the room and the displayer plays. Every other sound the engine makes, a voice generated through its own
+  tool among them, is a synthesis and no briefing, so it never reaches the face. It leaves one it hears of
+  more than two minutes after it ended (its `finishedAt`, else the event's moment, read against this
+  machine's clock, which the engine on the loopback shares), one already taken, and one that ended at or
+  before a stop of its room or of every room. A `full` reading plays only when somebody asks for it, and
+  nothing on the panel asks.
+- **Whose line moves the face.** Its setting names the agent whose face it is, and a briefing moves the face
+  only where that agent asked for it, as the engine's `askedBy` tells: the mouth, the eyes and the briefing's
+  face. Every other briefing, one naming nobody included, is fetched, waits its turn, sounds and is stopped
+  the same way, with the face at rest. Where the setting names no agent, every briefing moves it.
+- **Which rooms.** A speech is played from every room. Its setting names the rooms whose summaries it
+  speaks, by the numbers the engine keeps them under; where it names none, every room's. The live deployment
+  names the owner's private room alone: a summary goes to the owner's private room, and to another room only
+  where that room's own setting asks for it (bmo-receiver's `docs/voiced-notices.md`, 「The rule」), and the
+  panel stands on the owner's own machine, so a summary another room asks for is heard in that room and not
+  here.
 - **One at a time.** A briefing heard while another is made ready or speaks waits behind it, in the
   order heard, and follows it after a breath of 600 milliseconds, as the console's player takes it.
 - **A stop,** `briefings.stopped` naming a room or every room, ends the briefing of that room being
@@ -841,12 +845,13 @@ flowchart TD
   ended at or before the stop's moment. A briefing whose line is named or let go (`briefing.changed`)
   changes nothing of what plays.
 - **The sound** is the engine's `GET /briefings/{briefingId}/sound`, with the same bearer.
-- **The face a briefing shows** is the face of the emotion it carries, the face the expression entry
-  answers for that emotion (「The expression entry」); one that carries none shows `neutral`, and one this
-  display does not know leaves the face as it stands, its word written to the journal. A briefing that
-  carries no `finishedAt` is not played, and the journal says so. The engine's briefing carries its emotion and no expression of its own. Today's
-  summaries carry no emotion: the receiver names none when it asks the engine for one, so every briefing
-  on the panel speaks with `neutral` until the briefing's caller names one.
+- **The face a briefing shows,** where it moves the face, is the face of the emotion it carries, the face
+  the expression entry answers for that emotion (「The expression entry」); one that carries none shows
+  `neutral`, and one this display does not know leaves the face as it stands, its word written to the
+  journal. A briefing that carries no `finishedAt` is not played, and the journal says so. The engine's
+  briefing carries its emotion and no expression of its own. Today's summaries carry no emotion: the
+  receiver names none when it asks the engine for one, so every briefing on the panel speaks with `neutral`
+  until the briefing's caller names one.
 - **Presence is not heard.** Nothing documented says today what BMO is doing: the listener stream that
   carries `presence` waits for the briefing unit (「What BMO sends, and by which road」). The core is told
   no presence, so outside a briefing the panel rests from the moment it started, as the core reads a
@@ -871,6 +876,8 @@ flowchart TD
 - **The sound is fetched and decoded whole before it plays,** as the page does: the briefing's Ogg
   Opus sound demuxed by Symphonia's Ogg reader and decoded by the system's libopus, at 48 kHz, with the
   stream's pre-skip and end trimming applied.
+- **The core is told only of a line that moves the face** (「What it hears」); any other sounds at the same
+  moment it would have, and the face goes on as if nothing were playing.
 - **It is heard by the core,** its first channel's samples handed to the core's hearing (「Hearing the
   sound」) — the reading the page makes — and the core plans every frame over it at once.
 - **Heard two frames after the first drawing.** The sound device is opened first and asked how far
@@ -909,7 +916,8 @@ Read from its environment, every one optional:
 |---|---|---|
 | `BMO_FACE_URL` | this server's address with its base path | `http://127.0.0.1:3217/bmo-face` |
 | `BMO_DATA_DIR` | the shared data root, which names the account service and holds the face's key | `~/.local/share/bmo/data` |
-| `BMO_FACE_DISPLAYER_ROOMS` | the rooms whose summaries are spoken, their numbers separated by commas; a speech is spoken from every room | every room's |
+| `BMO_FACE_DISPLAYER_ROOMS` | the rooms whose summaries are spoken, their numbers separated by commas; a speech is played from every room | every room's |
+| `BMO_FACE_DISPLAYER_AGENT` | the agent whose face it is, whose lines alone move it; every line is heard | every agent's |
 | `BMO_FACE_DISPLAYER_DATA` | its data root, where the gaze socket stands without a runtime folder | `~/.local/share/bmo/data/face-displayer` |
 | `BMO_FACE_DISPLAYER_CARD` | the card, a path such as `/dev/dri/card1` | the first card with a connected connector that is handed over |
 | `BMO_FACE_DISPLAYER_CONNECTOR` | the connector, by its kernel name such as `HDMI-A-1` | the card's first connected connector |
@@ -959,20 +967,21 @@ Read from its environment, every one optional:
 
 ### Tested
 
-By the crate's own tests: the cards tried for the panel, those the kernel reads a connected connector
-on, in their numbers' order; the rasterising of a drawing to pixels against its geometry — where the
-screen and the body stand, a stroke's round ends, a clip's cut, the order paint is laid down in —
-the core's hearing of a decoded sound, the playback clock's mapping onto frames, the engine's events read into what they
-tell — which briefings play, the face of each, the stops — the cursor, the freshness and the growing
-waits, the Ogg Opus decoding of a fixture, the face told what is heard — a briefing played once, a late
-one left, one waiting behind another and following it, a stop of its room or of every room, idle
-without presence, a document the check refuses — and the whole program against a stand-in face server
-and a stand-in speech engine, whose events and briefings take the shapes the routes of `docs/slots.md`
-state: the document and a save heard drawn, a fresh summary's sound fetched and spoken and a late one
-left, a stop silencing the room speaking and what waits behind, the stream opened again after its last
-event and from the live ones once the engine answers `410`, a refused key tried again with growing
-waits while the program runs on, the rooms named alone spoken, nothing asked while the slot is empty and
-the stream opened once it fills, and the gaze socket's lines.
+By the crate's own tests: the cards tried for the panel, those the kernel reads a connected connector on, in
+their numbers' order; the rasterising of a drawing to pixels against its geometry — where the screen and the
+body stand, a stroke's round ends, a clip's cut, the order paint is laid down in — the core's hearing of a
+decoded sound, the playback clock's mapping onto frames, the engine's events read into what they tell —
+which briefings play, the face of each, the stops — the cursor, the freshness and the growing waits, the Ogg
+Opus decoding of a fixture, the face told what is heard — a briefing played once, a late one left, one
+waiting behind another and following it, another agent's line leaving the face at rest, a stop of its room
+or of every room, idle without presence, a document the check refuses — and the whole program against a
+stand-in face server and a stand-in speech engine, whose events and briefings take the shapes the routes of
+`docs/slots.md` state: the document and a save heard drawn, a fresh summary's sound fetched and spoken and a
+late one left, another agent's speech fetched as the face's own is, a stop silencing the room speaking and
+what waits behind, the stream opened again after its last event and from the live ones once the engine
+answers `410`, a refused key tried again with growing waits while the program runs on, the rooms named alone
+spoken, nothing asked while the slot is empty and the stream opened once it fills, and the gaze socket's
+lines.
 
 ## The screens' shared style
 

@@ -27,13 +27,15 @@ const SETTLE_FRAMES: i64 = 1;
 struct Speaking {
   id: u64,
   briefing: Briefing,
-  /// The frame its first sample is heard at, once it is ready.
+  /// The frame its first sample is heard at, once it is ready and where the face moves with it.
   start: Option<i64>,
   playing: Option<Playing>,
 }
 
 pub struct Face {
   scene: Scene,
+  /// The agent whose face this is; every agent's where none is named.
+  agent: Option<String>,
   clock: crate::clock::HeldClock,
   /// The version of the document drawn; none while it is the core's default.
   saved_at: Option<f64>,
@@ -50,12 +52,14 @@ pub struct Face {
 }
 
 impl Face {
-  /// The face of the core's default document, its chance drawn from `seed`, counted from `origin`.
-  pub fn new(seed: u64, origin: Instant) -> Face {
+  /// The face of `agent` drawn from the core's default document, its chance drawn from `seed`, counted from
+  /// `origin`.
+  pub fn new(seed: u64, origin: Instant, agent: Option<String>) -> Face {
     let mut clock = crate::clock::HeldClock::new(origin);
     let frame = clock.frame(origin);
     Face {
       scene: Scene::new(bmo_face_core::default::document(), seed, frame),
+      agent,
       clock,
       saved_at: None,
       heard: HashMap::new(),
@@ -132,22 +136,25 @@ impl Face {
       .map(|speaking| &speaking.briefing)
   }
 
-  /// A play's sound is ready, its device `latency` seconds behind: the scene is told to speak it, and
-  /// the moment its first sample must be heard is answered. Nothing where the play was given up.
+  /// A play's sound is ready, its device `latency` seconds behind: the moment its first sample must be heard
+  /// is answered, and the scene is told to speak it where the face's agent asked for it; another's line is
+  /// heard with the face as it stands. Nothing where the play was given up.
   pub fn speak(&mut self, id: u64, heard: Vec<Heard>, latency: f64, at: Instant) -> Option<Instant> {
     let speaking = self.speaking.as_mut().filter(|speaking| speaking.id == id)?;
     let now = self.clock.frame(at);
     let start = (now + SETTLE_FRAMES + LEAD).max(now + SETTLE_FRAMES + (latency * FPS).ceil() as i64);
-    let speech = Speech {
-      heard,
-      cues: Vec::new(),
-    };
-    let shows = match &speaking.briefing.face {
-      Showing::Face(name) => name.clone(),
-      Showing::Unknown(_) => self.scene.face_at(start),
-    };
-    self.scene.speak(&speech, &shows, Vec::new(), start);
-    speaking.start = Some(start);
+    if self.agent.is_none() || self.agent == speaking.briefing.asked_by {
+      let speech = Speech {
+        heard,
+        cues: Vec::new(),
+      };
+      let shows = match &speaking.briefing.face {
+        Showing::Face(name) => name.clone(),
+        Showing::Unknown(_) => self.scene.face_at(start),
+      };
+      self.scene.speak(&speech, &shows, Vec::new(), start);
+      speaking.start = Some(start);
+    }
     Some(self.clock.instant_of(start))
   }
 

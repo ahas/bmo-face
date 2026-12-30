@@ -22,8 +22,8 @@ pub const KINDS: &str = "briefing.ended,briefings.stopped";
 const LAST_RETRY: Duration = Duration::from_secs(60);
 
 /// Which briefing a listener plays by itself: a summary of a line, heard from the rooms the settings name, or
-/// an agent's speech, the agent speaking as itself in a room, heard from every room, since the face speaks
-/// whenever its agent does. A sound the engine makes that is no briefing is never heard here.
+/// an agent's speech, the agent speaking as itself in a room, heard from every room. Whether the face moves
+/// with it is the face's to say, by who asked for it. A sound the engine makes that is no briefing is never heard here.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Played {
   Summary,
@@ -59,12 +59,13 @@ pub enum Showing {
 }
 
 /// A briefing as the displayer needs it: which one it is, the room it was spoken for, which kind a listener
-/// plays it as, the face it shows and when it ended, on the engine's clock in milliseconds.
+/// plays it as, the agent that asked for it where the engine names one, the face it shows and when it ended, on the engine's clock in milliseconds.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Briefing {
   pub id: i64,
   pub chat_id: i64,
   pub played: Played,
+  pub asked_by: Option<String>,
   pub face: Showing,
   pub ended_at: f64,
 }
@@ -146,6 +147,7 @@ pub fn heard(event: Option<&str>, data: Option<&str>) -> Heard {
             id,
             chat_id,
             played,
+            asked_by: member["askedBy"].as_str().map(str::to_owned),
             face: face_named(&member["emotion"]),
             ended_at,
           }),

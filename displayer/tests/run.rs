@@ -170,12 +170,14 @@ struct Setup {
   /// Whether the engine takes the face's key.
   takes_key: bool,
   rooms: Option<&'static str>,
+  agent: Option<&'static str>,
 }
 
 const HEARING: Setup = Setup {
   filled: true,
   takes_key: true,
   rooms: None,
+  agent: None,
 };
 
 struct Bench {
@@ -256,6 +258,9 @@ impl Bench {
     ];
     if let Some(rooms) = setup.rooms {
       settings.push(("BMO_FACE_DISPLAYER_ROOMS", rooms.to_owned()));
+    }
+    if let Some(agent) = setup.agent {
+      settings.push(("BMO_FACE_DISPLAYER_AGENT", agent.to_owned()));
     }
     let config = Config::from_lookup(|name| {
       settings.iter().find(|(key, _)| *key == name).map(|(_, value)| value.clone())
@@ -438,6 +443,24 @@ async fn the_rooms_named_alone_are_spoken_and_a_speech_from_every_room() {
   until("the named room's briefing fetched", || !bench.sound_asked(9).is_empty()).await;
   until("the speech of a room not named fetched", || !bench.sound_asked(10).is_empty()).await;
   assert!(bench.sound_asked(8).is_empty(), "another room's summary is not spoken");
+}
+
+#[tokio::test]
+async fn another_agents_speech_is_fetched_as_the_faces_own_is() {
+  let bench = Bench::start(Setup {
+    agent: Some("agent-a"),
+    ..HEARING
+  })
+  .await;
+  bench.stream_opened().await;
+  for (id, agent) in [(1, "agent-b"), (2, "agent-a")] {
+    let mut speech = summary(id, 3, epoch_ms());
+    speech["kind"] = json!("speech");
+    speech["askedBy"] = json!(agent);
+    bench.hear(id, "briefing.ended", speech);
+  }
+  until("the other agent's sound fetched", || !bench.sound_asked(1).is_empty()).await;
+  until("the agent's own sound fetched after it", || !bench.sound_asked(2).is_empty()).await;
 }
 
 #[tokio::test]

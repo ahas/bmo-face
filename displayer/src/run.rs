@@ -428,7 +428,7 @@ pub async fn display(
     .duration_since(UNIX_EPOCH)
     .expect("the system clock stands after 1970")
     .as_nanos() as u64;
-  let mut face = Face::new(seed, Instant::now());
+  let mut face = Face::new(seed, Instant::now(), config.agent.clone());
   let mut shown = Shown {
     card: None,
     panel: None,
