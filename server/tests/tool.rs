@@ -16,7 +16,7 @@ fn root() -> PathBuf {
 fn manifest() -> toml::Value {
   let text = std::fs::read_to_string(root().join("tool.toml")).unwrap();
 
-  text.parse().unwrap()
+  toml::from_str(&text).unwrap()
 }
 
 fn schema() -> Value {
