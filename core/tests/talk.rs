@@ -185,28 +185,30 @@ fn korean_is_read_by_its_letters() {
   assert_eq!(voice_at(&cues, 9), None);
 }
 
+/// A line of another script, by its key in the fixture.
+fn line(key: &str) -> String {
+  let lines: serde_json::Value =
+    serde_json::from_str(include_str!("fixtures/scripts.json")).expect("the fixture is JSON");
+  lines[key].as_str().expect("words").to_owned()
+}
+
+fn first_voice(key: &str) -> Option<Voice> {
+  let cues = [Cue {
+    from: 0,
+    to: 6,
+    text: line(key),
+  }];
+  voice_at(&cues, 0)
+}
+
 #[test]
 fn a_letter_of_another_script_is_read_as_it_is_spelled_in_latin_letters() {
-  let start = |text: &str| {
-    let cues = [Cue {
-      from: 0,
-      to: 6,
-      text: text.to_owned(),
-    }];
-    voice_at(&cues, 0)
-  };
-  // Hiragana ma, then Cyrillic em and o.
-  assert_eq!(start("\u{307e}"), Some(Voice::Closing));
-  assert_eq!(start("\u{43c}\u{43e}"), Some(Voice::Closing));
-  assert_eq!(start("\u{43e}\u{43c}"), Some(Voice::Rounded));
+  assert_eq!(first_voice("kana_ma"), Some(Voice::Closing));
+  assert_eq!(first_voice("cyrillic_mo"), Some(Voice::Closing));
+  assert_eq!(first_voice("cyrillic_om"), Some(Voice::Rounded));
 }
 
 #[test]
 fn a_cue_holding_a_han_character_leaves_the_mouth_to_the_sound() {
-  let cues = [Cue {
-    from: 0,
-    to: 6,
-    text: "\u{307e}\u{6c49}".to_owned(),
-  }];
-  assert_eq!(voice_at(&cues, 0), None);
+  assert_eq!(first_voice("kana_and_han"), None);
 }
