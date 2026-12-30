@@ -188,8 +188,9 @@ fn another_agents_line_is_timed_and_leaves_the_face_as_it_was() {
   let mut quiet = Face::new(1, origin, agent.clone());
   let mut face = Face::new(1, origin, agent);
 
-  for (briefing_id, asker) in [(10, Some("agent-b")), (11, None)] {
-    let at = origin + Duration::from_secs(briefing_id as u64);
+  // Each line starts past the frames the one before drew, since the clock never goes back.
+  for (briefing_id, asker, seconds) in [(10, Some("agent-b"), 1), (11, None, 10)] {
+    let at = origin + Duration::from_secs(seconds);
     let id = face.briefing(asked(briefing_id, EMOTIONS[1], asker), NOW).expect("fresh");
     let target = face.speak(id, voice(48), 0.0, at).expect("its sound is still timed");
     assert!(target > at);
