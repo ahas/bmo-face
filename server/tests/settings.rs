@@ -106,9 +106,7 @@ async fn the_health_asks_the_server_at_the_port_its_settings_name() {
   let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
   let serving = listener.local_addr().unwrap().port();
   tokio::spawn(async move { axum::serve(listener, screen).await.unwrap() });
-  let closed = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-  let nobody = closed.local_addr().unwrap().port();
-  drop(closed);
+  let nobody = bmo_app_testing::HeldPort::take().number;
 
   let at_the_server = data_root(&format!("BMO_FACE_PORT={serving}\n"));
   let ready = tokio::task::spawn_blocking(move || run("health", at_the_server.path())).await.unwrap();
