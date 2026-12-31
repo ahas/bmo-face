@@ -9,6 +9,8 @@ name = "bmo-face"
 # check script is its typecheck and its domain tests.
 languages = ["cargo", "bun"]
 setup = ["bun install --frozen-lockfile", "cd client && bun install --frozen-lockfile"]
+# The displayer loads libopus as it runs, and its sound tests decode through it.
+packages = ["libopus0"]
 
 [check]
 # The sweeps that read the tree before anything runs: Korean in the code, the README's folder table and

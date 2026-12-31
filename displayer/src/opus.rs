@@ -7,7 +7,7 @@ use std::ffi::{c_float, c_int, c_uchar, c_void};
 
 use libloading::Library;
 
-use crate::alsa::symbol;
+use crate::alsa::{self, symbol};
 
 /// The library's name as the system's loader finds it.
 const LIBRARY: &str = "libopus.so.0";
@@ -41,8 +41,7 @@ impl Decoder {
   /// A decoder at 48 kHz for a stream of `channels` channels.
   pub fn new(channels: usize) -> Result<Decoder, String> {
     // SAFETY: loading libopus runs no initialiser beyond the C runtime's own.
-    let library =
-      unsafe { Library::new(LIBRARY) }.map_err(|fault| format!("{LIBRARY} is not loaded: {fault}"))?;
+    let library = unsafe { alsa::library(LIBRARY) }?;
     // SAFETY: the three symbols are libopus's public functions with these exact C signatures.
     let (create, decode, destroy) = unsafe {
       (

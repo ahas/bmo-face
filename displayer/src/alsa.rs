@@ -7,6 +7,20 @@ use std::ffi::{CStr, CString, c_char, c_int, c_long, c_uint, c_ulong, c_void};
 
 use libloading::Library;
 
+/// The system library of this name, loaded. A failure says the loader's own words, which `libloading` keeps
+/// behind its error and a reader of the test's output tells a missing library by.
+///
+/// # Safety
+///
+/// Loading runs the library's initialisers, which must be sound to run here.
+pub unsafe fn library(name: &str) -> Result<Library, String> {
+  // SAFETY: the caller states the initialisers are sound.
+  unsafe { Library::new(name) }.map_err(|fault| {
+    let why = std::error::Error::source(&fault).map_or_else(|| fault.to_string(), ToString::to_string);
+    format!("{name} is not loaded: {why}")
+  })
+}
+
 /// A function of a loaded library, by its nul-ended name.
 ///
 /// # Safety
@@ -86,8 +100,7 @@ impl Pcm {
   /// The device named, set for `channels` channels of 16-bit samples at `rate`.
   pub fn open(name: &str, channels: usize, rate: u32) -> Result<Pcm, String> {
     // SAFETY: loading libasound runs only its own initialisers.
-    let library =
-      unsafe { Library::new(LIBRARY) }.map_err(|fault| format!("{LIBRARY} is not loaded: {fault}"))?;
+    let library = unsafe { library(LIBRARY) }?;
     // SAFETY: each symbol is libasound's public function with the C signature its type states.
     let (open, calls) = unsafe {
       let open: Open = symbol(&library, b"snd_pcm_open\0")?;
