@@ -60,6 +60,7 @@ location /bmo-face/ {
 # This machine's nginx serves the proxy locations the install wrote.
 [[verify]]
 id = "proxy"
+optional = true
 what = "This machine's nginx does not include the proxy locations the install wrote: a person with root adds `include <data root>/proxy/*.conf;` inside the server block that serves the console and reloads nginx; the install never edits a reverse proxy."
 run = '''
 set -eu
