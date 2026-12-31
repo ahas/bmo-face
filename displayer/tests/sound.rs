@@ -39,6 +39,6 @@ fn what_is_not_an_ogg_stream_is_refused() {
 #[test]
 fn a_library_that_is_not_there_is_said_in_the_loader_s_words() {
   // SAFETY: no library stands under this name, so nothing is run.
-  let said = unsafe { alsa::library("libno-such.so.1") }.err().expect("nothing is loaded");
+  let said = unsafe { alsa::library("libno-such.so.1") }.expect_err("nothing is loaded");
   assert!(said.contains("cannot open shared object file"), "{said}");
 }
