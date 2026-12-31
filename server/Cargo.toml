@@ -23,6 +23,8 @@ bmo-face-core = { path = "../core" }
 bmo-console-face = { path = "../../../base/chat/console-face" }
 # The account service's client: the face's relations declared, and whom a key belongs to.
 bmo-chain = { path = "../../../base/chat/chain" }
+# The road a call to the account service travels (bmo-app-sdk's docs/transport.md).
+bmo-app-transport = { path = "../../../base/app-sdk/crates/transport" }
 # The attachment the face states to the account service (bmo-app-sdk's docs/attach.md).
 bmo-app-attach = { path = "../../../base/app-sdk/crates/attach" }
 # The bundle's words, whose titles the attachment names.

@@ -351,6 +351,7 @@ dependencies = [
  "axum",
  "bmo-app-attach",
  "bmo-app-testing",
+ "bmo-app-transport",
  "bmo-chain",
  "bmo-console-face",
  "bmo-face-core",

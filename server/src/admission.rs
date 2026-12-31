@@ -87,7 +87,7 @@ impl Account {
     Self {
       address: address.to_owned(),
       token: token.to_owned(),
-      chain: Chain::new(address, token, NAMESPACE, ASK_WAIT),
+      chain: Chain::new(address, token, NAMESPACE, ASK_WAIT).with_road(bmo_app_transport::apply),
       data_root,
       refused_said: Arc::default(),
     }
