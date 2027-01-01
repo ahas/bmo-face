@@ -9,7 +9,7 @@ use bmo_face_core::hearing::{BANDS, Heard};
 use bmo_face_core::names::{ASLEEP, EMOTIONS, FALLBACK, IDLE};
 use bmo_face_core::talk::LEAD;
 use bmo_face_displayer::face::Face;
-use bmo_face_displayer::listener::{Briefing, Played, Showing};
+use bmo_face_displayer::listener::{Briefing, Phase, Placed, Played, Showing, Talk, TalkLine};
 use serde_json::json;
 
 /// The engine's clock now, in milliseconds.
@@ -244,4 +244,140 @@ fn a_document_is_taken_only_when_the_check_passes_it_and_it_names_its_version() 
   broken["savedAt"] = json!(6);
   assert!(face.document(&broken).is_err());
   assert_eq!(face.saved_at(), Some(5.0), "the one drawn stays");
+}
+
+const AGENT: &str = "agent-a";
+
+fn talk(agent: &str) -> Talk {
+  Talk {
+    id: ("talk-1".to_owned(), Some(7)),
+    agents: vec![agent.to_owned()],
+  }
+}
+
+fn line(id: i64, agent: &str) -> TalkLine {
+  TalkLine {
+    id,
+    asked_by: Some(agent.to_owned()),
+    face: Showing::Face(EMOTIONS[2].to_owned()),
+  }
+}
+
+/// Line `id` of the agent's talk, its first sample at the ear as it is told.
+fn placed(id: i64, agent: &str, phase: Phase) -> Placed {
+  Placed {
+    line: line(id, agent),
+    phase,
+    place_ms: 0.0,
+    placed_at: NOW,
+  }
+}
+
+/// A face of `AGENT` in a talk with it, and another that hears nothing to hold it to.
+fn talking(origin: Instant) -> (Face, Face) {
+  let mut face = Face::new(1, origin, Some(AGENT.to_owned()));
+  face.talk_opened(talk(AGENT), NOW, origin);
+  (face, Face::new(1, origin, Some(AGENT.to_owned())))
+}
+
+/// Whether the two draw differently at any frame of a stretch.
+fn differ(one: &mut Face, other: &mut Face, from: Instant, frames: u32) -> bool {
+  (0..frames).any(|step| one.drawing(from + frame() * step) != other.drawing(from + frame() * step))
+}
+
+#[test]
+fn a_talk_s_line_moves_the_mouth_only_while_it_is_heard() {
+  let origin = Instant::now();
+  let (mut face, mut quiet) = talking(origin);
+  face.line(line(10, AGENT));
+  face.line_heard(10, 0, voice(480), origin);
+  assert_eq!(face.wanted(), [10]);
+  assert!(!differ(&mut face, &mut quiet, origin, 20), "nothing says it is heard");
+
+  let at = origin + Duration::from_secs(1);
+  face.placed(placed(10, AGENT, Phase::Playing), NOW, at);
+  assert!(differ(&mut face, &mut quiet, at, 20), "heard");
+  assert_eq!(face.face_at(at + frame() * 20), EMOTIONS[2]);
+
+  let paused = at + Duration::from_secs(1);
+  face.placed(placed(10, AGENT, Phase::Paused), NOW, paused);
+  let rest = face.drawing(paused + frame() * 4);
+  assert_eq!(face.drawing(paused + frame() * 12), rest, "still while paused");
+
+  let on = paused + Duration::from_secs(1);
+  face.placed(placed(10, AGENT, Phase::Playing), NOW, on);
+  assert_ne!(face.drawing(on + frame() * 4), rest, "goes on");
+
+  face.placed(placed(10, AGENT, Phase::Ended), NOW, on + frame() * 8);
+  assert!(face.wanted().is_empty());
+  let after = face.drawing(on + frame() * 20);
+  assert_eq!(face.drawing(on + frame() * 30), after, "still once ended");
+}
+
+#[test]
+fn a_line_heard_before_its_sound_comes_joins_it_where_it_stands() {
+  let origin = Instant::now();
+  let (mut face, mut quiet) = talking(origin);
+  face.placed(placed(10, AGENT, Phase::Playing), NOW, origin);
+  assert!(!differ(&mut face, &mut quiet, origin, 10));
+  let at = origin + frame() * 10;
+  face.line_heard(10, 0, voice(48), at);
+  assert!(differ(&mut face, &mut quiet, at, 20));
+}
+
+#[test]
+fn another_agent_s_talk_and_lines_leave_the_face_alone() {
+  let origin = Instant::now();
+  let mut face = Face::new(1, origin, Some(AGENT.to_owned()));
+  face.talk_opened(talk("agent-b"), NOW, origin);
+  face.line(line(10, "agent-b"));
+  face.placed(placed(10, "agent-b", Phase::Playing), NOW, origin);
+  assert!(face.wanted().is_empty());
+  assert!(
+    face.briefing(briefing(11, 1, EMOTIONS[1], NOW), NOW).is_some(),
+    "briefings play as before"
+  );
+}
+
+#[test]
+fn a_talk_comes_first_and_what_came_during_it_is_never_played() {
+  let origin = Instant::now();
+  let mut face = Face::new(1, origin, Some(AGENT.to_owned()));
+  let play = face.briefing(briefing(10, 1, EMOTIONS[1], NOW), NOW).expect("fresh");
+  face.briefing(briefing(11, 1, EMOTIONS[1], NOW), NOW);
+
+  face.talk_opened(talk(AGENT), NOW, origin);
+  assert_eq!(spoken(&face, play), None, "the one speaking stops");
+  assert!(face.waiting().is_empty());
+  assert_eq!(face.briefing(briefing(12, 1, EMOTIONS[1], NOW), NOW), None);
+
+  face.talk_closed(&talk(AGENT), NOW + 1_000.0, origin);
+  assert_eq!(
+    face.briefing(briefing(13, 1, EMOTIONS[1], NOW + 5_000.0), NOW + 7_000.0),
+    None,
+    "too soon"
+  );
+  assert!(face.briefing(briefing(14, 1, EMOTIONS[1], NOW + 7_000.0), NOW + 7_000.0).is_some());
+  assert_eq!(face.briefing(briefing(12, 1, EMOTIONS[1], NOW + 7_000.0), NOW + 7_000.0), None);
+}
+
+#[test]
+fn a_withdrawn_line_never_heard_is_forgotten_and_a_lost_stream_stills_the_mouth() {
+  let origin = Instant::now();
+  let (mut face, mut quiet) = talking(origin);
+  face.line(line(10, AGENT));
+  face.withdrawn(10);
+  assert!(face.wanted().is_empty());
+
+  face.line_heard(10, 0, voice(48), origin);
+  face.placed(placed(11, AGENT, Phase::Playing), NOW, origin);
+  face.line_heard(11, 0, voice(480), origin);
+  face.withdrawn(11);
+  assert!(face.wanted().is_empty(), "no more of it comes");
+  assert!(differ(&mut face, &mut quiet, origin, 20), "the device sounds on");
+
+  let lost = origin + Duration::from_secs(1);
+  face.lost(lost);
+  let rest = face.drawing(lost + frame() * 4);
+  assert_eq!(face.drawing(lost + frame() * 12), rest);
 }

@@ -29,7 +29,7 @@ use tokio::sync::{broadcast, mpsc};
 const SOUND: &[u8] = include_bytes!("fixtures/tone-then-silence.ogg");
 const KEY: &str = "face-key";
 const STREAM: &str = "/engine/events";
-const FIRST_QUERY: &str = "?kinds=briefing.ended,briefings.stopped";
+const FIRST_QUERY: &str = "?kinds=briefing.ended,briefings.stopped,briefing.sounding,briefing.heard,live-talk.opened,live-talk.closed";
 /// The first of the growing waits, shortened.
 const RETRY_MS: u64 = 20;
 /// How often the speech slot is read, shortened.
@@ -60,6 +60,10 @@ struct StandIn {
   filled: Arc<AtomicBool>,
   /// Whether the engine takes the face's key.
   takes_key: Arc<AtomicBool>,
+  /// The talks `GET /live-talks` answers as standing.
+  talks: Arc<Mutex<Value>>,
+  /// Whether the next sound asked breaks off halfway.
+  breaks: Arc<AtomicBool>,
 }
 
 impl StandIn {
@@ -156,7 +160,18 @@ async fn answer(State(stand_in): State<StandIn>, request: Request) -> Response {
       if !stand_in.takes(token.as_deref()) {
         return unauthorized();
       }
-      ([("content-type", "audio/ogg")], SOUND).into_response()
+      let body = if stand_in.breaks.swap(false, Ordering::Relaxed) {
+        let half = Bytes::from_static(&SOUND[..SOUND.len() / 2]);
+        let cut: Result<Bytes, std::io::Error> = Err(std::io::ErrorKind::ConnectionReset.into());
+        Body::from_stream(futures_util::stream::iter([Ok(half), cut]))
+      } else {
+        Body::from(SOUND)
+      };
+      ([("content-type", "audio/ogg")], body).into_response()
+    }
+    "/engine/live-talks" => {
+      let talks = stand_in.talks.lock().expect("the talks").clone();
+      axum::Json(json!({ "at": epoch_ms(), "talks": talks, "lines": [] })).into_response()
     }
     _ => (StatusCode::NOT_FOUND, axum::Json(json!({ "code": "no-route", "error": "no route" })))
       .into_response(),
@@ -231,6 +246,8 @@ impl Bench {
       address: format!("http://{address}"),
       filled: Arc::new(AtomicBool::new(setup.filled)),
       takes_key: Arc::new(AtomicBool::new(setup.takes_key)),
+      talks: Arc::new(Mutex::new(json!([]))),
+      breaks: Arc::new(AtomicBool::new(false)),
     };
     let app = Router::new().fallback(answer).with_state(stand_in.clone());
     let server = tokio::spawn(async move {
@@ -501,4 +518,39 @@ async fn the_gaze_socket_takes_lines_from_its_own_user_alone() {
   serving.abort();
   // A socket left by an earlier run is taken away and listened on again.
   drop(gaze::listen(&path).expect("listening again"));
+}
+
+/// A line of the account's talk with `agent-a`, as its events carry it.
+fn talk_line(id: i64) -> Value {
+  let mut line = summary(id, 3, epoch_ms());
+  line["talkAccount"] = json!(7);
+  line["askedBy"] = json!("agent-a");
+  line
+}
+
+#[tokio::test]
+async fn a_talk_s_line_is_fetched_and_moves_the_mouth_only_once_it_is_heard() {
+  let bench = Bench::start(Setup {
+    agent: Some("agent-a"),
+    ..HEARING
+  })
+  .await;
+  bench.stream_opened().await;
+  until("the standing talks read", || !bench.asked("/engine/live-talks").is_empty()).await;
+  until("a frame drawn", || !bench.frames().is_empty()).await;
+  bench.stand_in.breaks.store(true, Ordering::Relaxed);
+  bench.hear(1, "live-talk.opened", json!({ "talk": "talk-1", "account": 7, "agents": ["agent-a"] }));
+  bench.hear(2, "briefing.sounding", talk_line(20));
+  until("the cut sound asked again", || bench.sound_asked(20).len() >= 2).await;
+
+  // A briefing meanwhile is neither played nor kept, and the line done is not played either.
+  bench.hear(3, "briefing.ended", summary(21, 3, epoch_ms()));
+  bench.hear(4, "briefing.ended", talk_line(20));
+  let heard = |phase: &str| json!({ "briefing": talk_line(20), "phase": phase, "placeMs": 0, "placedAt": epoch_ms() });
+  let before = bench.frames().len();
+  bench.hear(5, "briefing.heard", heard("playing"));
+  until("the mouth moving", || bench.frames().len() >= before + 4).await;
+  bench.hear(6, "briefing.heard", heard("ended"));
+  assert!(bench.sound_asked(21).is_empty());
+  assert_eq!(bench.sound_asked(20).len(), 2);
 }

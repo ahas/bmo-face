@@ -325,3 +325,44 @@ fn the_closed_mouth_smiles_after_a_spread_vowel_and_lies_nearly_level_after_a_ro
   let sad = mouth(document(), 1, EMOTIONS[2]);
   assert!(is_closed(&sad) && smile(&sad).abs() < 1e-9, "{}", smile(&sad));
 }
+
+#[test]
+fn a_sound_followed_starts_midway_goes_on_after_a_stop_and_as_it_grows() {
+  let speech = voice();
+  let end = 300 + speech.heard.len() as i64;
+  let mut spoken = scene();
+  spoken.speak(&speech, EMOTIONS[1], Vec::new(), 300);
+  let first = Speech {
+    heard: speech.heard[..speech.heard.len() / 2].to_vec(),
+    cues: Vec::new(),
+  };
+  let mut followed = scene();
+  for one in [&mut spoken, &mut followed] {
+    one.set_blinking(false);
+  }
+
+  // Joined midway, it draws what a scene speaking it from the start draws once its face has changed.
+  followed.follow(&speech, EMOTIONS[1], 300);
+  for frame in 300..330 {
+    spoken.look(frame);
+  }
+  followed.look(320);
+  for frame in 330..340 {
+    assert_eq!(followed.look(frame).mouth, spoken.look(frame).mouth, "frame {frame}");
+  }
+
+  // Stopped, its mouth rests; followed again past the stop, it moves as the sound there has it.
+  followed.stop(340);
+  let rest = followed.look(345).mouth;
+  assert_eq!(followed.look(350).mouth, rest);
+  followed.follow(&speech, EMOTIONS[1], 300);
+  assert_eq!(followed.look(352).mouth, spoken.look(352).mouth);
+
+  // What has been heard runs out, and the mouth goes on once more of it is heard.
+  followed.follow(&first, EMOTIONS[1], 300);
+  let past = 300 + first.heard.len() as i64 + 2;
+  followed.look(past);
+  followed.follow(&speech, EMOTIONS[1], 300);
+  let moved = (past + 1..end).any(|frame| followed.look(frame).mouth != rest);
+  assert!(moved);
+}

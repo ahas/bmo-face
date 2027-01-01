@@ -216,8 +216,8 @@ caller, the native displayer that draws it on a machine's own panel, and the ser
 
 ## Hearing the sound
 
-- **The face is moved by the sound itself.** Every caller decodes a briefing's sound whole before it
-  plays and hands its first channel's samples to the core, which reads them into what the face hears at
+- **The face is moved by the sound itself.** Every caller hands a sound's first channel's samples to the
+  core, whole or as they come, and the core reads them into what the face hears at
   each frame of the held clock; the display, the editor's preview and the native displayer hear one
   sound alike.
 - **What each frame holds:**
@@ -546,6 +546,8 @@ drawings it stands between — which is where a hook would grow.
     core's own hearing answers it (「Hearing the sound」); the timed text it says where known, each cue
     its text and the frames of the sound it is spoken over; the face it shows, and the faces it moves to
     at frames of the sound; and the frame its first frame is heard at;
+  - a sound sounded elsewhere to follow: as much of it as has been heard and the frame its first frame is
+    at the ear, told again as it grows, as its place is corrected and as it goes on after a stop;
   - that the sound stopped, at a frame;
   - where the eyes look from a frame on, −1 to 1 each way;
   - a face to pin, or none;
@@ -723,7 +725,7 @@ drawn by the core as a crate, with as little beside it as a face needs.
 - **Straight to the panel.** It writes pixels into the kernel's display interface (DRM/KMS) itself:
   no window system, no compositor, no browser and no graphics toolkit run for it.
 - **One process, mostly asleep.** It draws only when the core says the drawing may change or when it
-  hears something, and sleeps in between; it holds a sound only while it speaks.
+  hears something, and sleeps in between; it holds a sound only while it speaks or a talk it follows stands.
 
 ```mermaid
 flowchart TD
@@ -813,14 +815,17 @@ flowchart TD
   document」), the stream taken as gone after twenty seconds without a frame, keep frames included.
 - **The speech engine's event stream,** `GET /events` of whoever fills `receiver/speech` (bmo-app-sdk's
   `docs/slots.md`),
-  narrowed to `briefing.ended` and `briefings.stopped`, with the face's key as the bearer. It first opens with no cursor, so it reads on
+  narrowed to `briefing.ended`, `briefings.stopped`, `briefing.sounding`, `briefing.heard`, `live-talk.opened`
+  and `live-talk.closed`, with the face's key as the bearer. It first opens with no cursor, so it reads on
   from the live events, and opens again after the number of the last event read; a cursor the engine
   answers `410` for, its events no longer kept, is dropped and the stream reads on from the live ones.
   A stream that carries nothing at all for forty seconds — not an event, not the comment line the
   engine writes every fifteen — is taken as gone.
+- **The live talks standing,** `GET /live-talks`, read each time the stream opens; a `briefing.heard` or
+  `live-talk.*` event told before its `at` is passed over.
 - **Which briefings it speaks,** as the engine states a listener plays them by itself: a `briefing.ended` of
   a `summary` or a `speech` that is `done`, that the engine spoke — it names a synthesis — and whose `plays`
-  holds. A summary is a line's gist, as the web console's player reads it too; a speech is the agent
+  holds, never a line of a live talk, one with a `talkAccount` (「Following a talk」). A summary is a line's gist, as the web console's player reads it too; a speech is the agent
   speaking as itself in a room, its answer said aloud as a voice note, which the console's player leaves to
   the room and the displayer plays. Every other sound the engine makes, a voice generated through its own
   tool among them, is a synthesis and no briefing, so it never reaches the face. It leaves one it hears of
@@ -898,6 +903,24 @@ flowchart TD
   draw the same face for the same briefing.
 - **Stopped** when the sound runs out or a stop of its room is heard (「What it hears」); the core is
   told the frame it stopped at, and the briefing waiting first follows after the breath.
+
+### Following a talk
+
+- **A talk's line is never played here:** the talking device sounds it, and the panel's mouth moves with
+  what is heard there. The face's talks are those whose `agents` name its agent, its lines those its agent
+  asked for; where the setting names no agent, every talk and line.
+- **The sound is heard as it is made,** fetched at `briefing.sounding`, or at `briefing.heard` where that was
+  missed: Ogg Opus, or the WAV a line being made may be, decoded as its bytes come and handed to the core's
+  hearing. A read cut off or not there yet is asked again from the start, at most a second apart, until the
+  line is `failed` or `stopped` or is let go.
+- **The mouth follows where it is heard.** `playing` places the line's first frame on the held clock by
+  `placeMs` and `placedAt`, read against this machine's clock, which the engine on the loopback shares;
+  `paused` and `ended` rest the mouth. Without a `briefing.heard` the mouth does not move. The journal says
+  once a line from which second it was followed and how long after it was heard there.
+- **A talk comes first.** While one of the face's stands, or a line of one plays, the briefing speaking
+  stops, those waiting go, and every other passes unplayed, as does one that ended within five seconds of
+  the last talk closing. `briefings.stopped` leaves a followed line to the talking device.
+- **A stream that ends rests the mouth,** and what stands is read again as it opens.
 
 ### The gaze socket
 
@@ -981,7 +1004,8 @@ late one left, another agent's speech fetched as the face's own is, a stop silen
 what waits behind, the stream opened again after its last event and from the live ones once the engine
 answers `410`, a refused key tried again with growing waits while the program runs on, the rooms named alone
 spoken, nothing asked while the slot is empty and the stream opened once it fills, and the gaze socket's
-lines.
+lines; a talk's line followed only where it is heard, paused, going on, withdrawn or lost with the stream,
+a talk coming first over briefings, and its sound heard as it comes from Ogg Opus and from WAV.
 
 ## The screens' shared style
 

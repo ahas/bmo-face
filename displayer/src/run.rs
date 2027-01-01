@@ -3,25 +3,31 @@
 //! with growing waits, and the one loop that tells the face what they say, draws when the drawing may
 //! change and sleeps in between.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use bmo_face_core::drawing::Drawing;
 use bmo_face_core::geometry::Point;
+use bmo_face_core::hearing::Heard as Frames;
 use serde_json::Value;
 use tokio::signal::unix::{SignalKind, signal};
 use tokio::sync::mpsc::{self, UnboundedSender};
 use tokio::sync::watch;
+use tokio::task::AbortHandle;
 use tokio::time::{sleep, sleep_until};
 
 use crate::alsa::Pcm;
+use crate::coming::hear_line;
 use crate::config::{Config, Sound as SoundSetting};
 use crate::engine::{SpeechEngine, SpeechSlot, Unasked};
 use crate::face::Face;
 use crate::gaze;
 use crate::http::Fault;
 use crate::journal::{say, seconds};
-use crate::listener::{Backoff, Cursor, ENGINE_SILENCE, Heard, SILENCE, heard};
+use crate::listener::{
+  Backoff, Cursor, ENGINE_SILENCE, Heard, SILENCE, Standing, heard, standing, superseded,
+};
 use crate::panel::{Card, Panel};
 use crate::playback;
 use crate::render::Canvas;
@@ -49,6 +55,12 @@ enum Event {
   /// The saves stream opened again after its first opening.
   SavesAgain,
   Heard(Heard),
+  /// Further frames of a talk's line's sound, from its frame `from` on.
+  LineHeard {
+    id: i64,
+    from: usize,
+    heard: Vec<Frames>,
+  },
   Ready {
     id: u64,
     sound: Sound,
@@ -113,6 +125,23 @@ async fn saves(server: FaceServer, mut backoff: Backoff, tell: UnboundedSender<E
   }
 }
 
+/// What stands of the live talks, read once the stream is open so nothing between is missed; nothing stands
+/// where it cannot be read.
+async fn talks_standing(engine: &SpeechEngine) -> Standing {
+  let read = match engine.live_talks().await {
+    Ok(answer) => standing(&answer).ok_or_else(|| "the answer does not read".to_owned()),
+    Err(fault) => Err(fault.to_string()),
+  };
+  read.unwrap_or_else(|fault| {
+    say(&format!("the live talks: {fault}"));
+    Standing {
+      at: f64::NEG_INFINITY,
+      talks: Vec::new(),
+      lines: Vec::new(),
+    }
+  })
+}
+
 /// The speech engine's event stream, resumed from its cursor: the summaries of the rooms the settings name, or
 /// of every room where they name none, every room's speeches, and every stop. The slot is read before each opening,
 /// and nothing is asked or said while nothing fills it.
@@ -142,9 +171,15 @@ async fn listen(
           Ok(mut events) => {
             told = None;
             backoff.reset();
+            let standing = talks_standing(&engine).await;
+            let since = standing.at;
             heard_from.send_replace(Some(engine));
+            let _ = tell.send(Event::Heard(Heard::Standing(standing)));
             while let Some(event) = events.next_within(ENGINE_SILENCE).await {
               cursor.on_id(event.id.as_deref());
+              if superseded(event.event.as_deref(), event.data.as_deref(), since) {
+                continue;
+              }
               let news = heard(event.event.as_deref(), event.data.as_deref());
               if let Some(line) = news.complaint() {
                 say(&line);
@@ -156,6 +191,7 @@ async fn listen(
               }
               let _ = tell.send(Event::Heard(news));
             }
+            let _ = tell.send(Event::Heard(Heard::Lost));
             None
           }
           Err(Unasked::Fault(Fault::Status(hyper::StatusCode::GONE))) => {
@@ -214,6 +250,51 @@ async fn ready(
       fault: Some(format!("the briefing's sound: {fault}")),
     },
   });
+}
+
+/// The fetches of the talks' lines the face wants: one begun for each line newly wanted, and let go once it
+/// is not.
+fn fetch_lines(
+  fetches: &mut HashMap<i64, AbortHandle>,
+  wanted: &[i64],
+  engine: &watch::Receiver<Option<SpeechEngine>>,
+  first_retry: Duration,
+  tell: &UnboundedSender<Event>,
+) {
+  fetches.retain(|id, fetch| {
+    let keep = wanted.contains(id);
+    if !keep {
+      fetch.abort();
+    }
+    keep
+  });
+  let Some(engine) = engine.borrow().clone() else { return };
+  for &id in wanted {
+    fetches.entry(id).or_insert_with(|| {
+      let tell = tell.clone();
+      let told = move |from, heard| {
+        let _ = tell.send(Event::LineHeard { id, from, heard });
+      };
+      tokio::spawn(hear_line(engine.clone(), id, first_retry, told)).abort_handle()
+    });
+  }
+}
+
+/// What the engine's stream says, told to the face; the play it starts, and how long to wait before it.
+fn news(face: &mut Face, heard: Heard, now: Instant) -> (Option<u64>, Duration) {
+  match heard {
+    Heard::Briefing(briefing) => return (face.briefing(briefing, epoch_ms()), Duration::ZERO),
+    Heard::Stopped { chat_id, at } => return (face.silence(chat_id, at, epoch_ms(), now), BREATH),
+    Heard::Sounding(line) => face.line(line),
+    Heard::Placed(placed) => face.placed(placed, epoch_ms(), now),
+    Heard::Withdrawn(id) => face.withdrawn(id),
+    Heard::Opened(talk) => face.talk_opened(talk, epoch_ms(), now),
+    Heard::Closed { talk, at } => face.talk_closed(&talk, at, now),
+    Heard::Standing(standing) => face.standing(standing, epoch_ms(), now),
+    Heard::Lost => face.lost(now),
+    Heard::Other | Heard::Refused(_) => {}
+  }
+  (None, Duration::ZERO)
 }
 
 /// The panel as it stands: the card while the seat lends it, and the panel set up on it.
@@ -442,6 +523,8 @@ pub async fn display(
     written: 0,
   };
 
+  let mut fetches = HashMap::new();
+
   loop {
     let wake = [face.next_change(Instant::now()), shown.retry].into_iter().flatten().min();
     let event = tokio::select! {
@@ -461,15 +544,11 @@ pub async fn display(
           std::process::exit(0);
         }
       }
-      Some(Event::Heard(Heard::Briefing(briefing))) => {
-        let play = face.briefing(briefing, epoch_ms());
-        start(play, &face, Duration::ZERO);
+      Some(Event::Heard(heard)) => {
+        let (play, delay) = news(&mut face, heard, now);
+        start(play, &face, delay);
       }
-      Some(Event::Heard(Heard::Stopped { chat_id, at })) => {
-        let play = face.silence(chat_id, at, epoch_ms(), now);
-        start(play, &face, BREATH);
-      }
-      Some(Event::Heard(Heard::Other | Heard::Refused(_))) => {}
+      Some(Event::LineHeard { id, from, heard }) => face.line_heard(id, from, heard, now),
       Some(Event::Ready { id, sound, pcm }) => speak(&mut face, id, sound, pcm, now, &tell),
       Some(Event::Ended { id, fault }) => {
         if let Some(fault) = fault {
@@ -504,6 +583,7 @@ pub async fn display(
       }
     }
 
+    fetch_lines(&mut fetches, &face.wanted(), &engine, config.first_retry, &tell);
     let drawing = face.drawing(Instant::now());
     picture.put(drawing, &output, &mut shown).await?;
   }

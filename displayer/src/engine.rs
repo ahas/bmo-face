@@ -1,13 +1,15 @@
 //! The speech engine as the displayer calls it (docs/face.md, 「What it hears」; bmo-app-sdk's `docs/slots.md`,
-//! 「receiver/speech」): whoever fills the slot, its one event stream and a briefing's sound, each under the face's
-//! key alone, read afresh on every call.
+//! 「receiver/speech」): whoever fills the slot, its one event stream, the live talks standing and a briefing's
+//! sound, each under the face's key alone, read afresh on every call.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
 use bmo_app_attach::{Account, Slots};
-use hyper::body::Bytes;
+use hyper::Response;
+use hyper::body::{Bytes, Incoming};
+use serde_json::Value;
 
 use crate::http::{Events, Fault, Service};
 
@@ -92,6 +94,23 @@ impl SpeechEngine {
     let key = self.key()?;
 
     Ok(self.service.events(&format!("/events{query}"), Some(&key)).await?)
+  }
+
+  /// The talks standing and where their lines are heard.
+  pub async fn live_talks(&self) -> Result<Value, Unasked> {
+    let key = self.key()?;
+
+    let bytes = self.service.bytes("/live-talks", Some(&key)).await?;
+
+    serde_json::from_slice(&bytes)
+      .map_err(|fault| Unasked::Fault(Fault::Unreachable(format!("the answer is not JSON: {fault}"))))
+  }
+
+  /// A briefing's sound as it comes, from its first byte on while it is still being made.
+  pub async fn sound_coming(&self, briefing: i64) -> Result<Response<Incoming>, Unasked> {
+    let key = self.key()?;
+
+    Ok(self.service.get(&format!("/briefings/{briefing}/sound"), Some(&key), None).await?)
   }
 
   /// A briefing's sound, whole.

@@ -6,7 +6,9 @@
 use std::time::Duration;
 
 use bmo_face_core::names::{EMOTIONS, FALLBACK};
-use bmo_face_displayer::listener::{Backoff, Briefing, Cursor, Heard, Played, Showing, heard, is_fresh};
+use bmo_face_displayer::listener::{
+  Backoff, Briefing, Cursor, Heard, Phase, Placed, Played, Showing, TalkLine, heard, is_fresh, superseded,
+};
 use serde_json::{Value, json};
 
 /// A summary the engine spoke and ended done, which plays by itself, as `GET /briefings/{briefingId}`
@@ -166,14 +168,23 @@ fn a_stop_names_its_room_or_every_room() {
 #[test]
 fn the_cursor_resumes_after_the_last_event_and_reads_the_live_ones_once_gone() {
   let mut cursor = Cursor::default();
-  assert_eq!(cursor.query(), "?kinds=briefing.ended,briefings.stopped");
+  assert_eq!(
+    cursor.query(),
+    "?kinds=briefing.ended,briefings.stopped,briefing.sounding,briefing.heard,live-talk.opened,live-talk.closed"
+  );
   cursor.on_id(Some("7"));
   cursor.on_id(Some("5"));
   cursor.on_id(Some("not a number"));
   cursor.on_id(None);
-  assert_eq!(cursor.query(), "?kinds=briefing.ended,briefings.stopped&after=7");
+  assert_eq!(
+    cursor.query(),
+    "?kinds=briefing.ended,briefings.stopped,briefing.sounding,briefing.heard,live-talk.opened,live-talk.closed&after=7"
+  );
   cursor.gone();
-  assert_eq!(cursor.query(), "?kinds=briefing.ended,briefings.stopped");
+  assert_eq!(
+    cursor.query(),
+    "?kinds=briefing.ended,briefings.stopped,briefing.sounding,briefing.heard,live-talk.opened,live-talk.closed"
+  );
 }
 
 #[test]
@@ -189,4 +200,48 @@ fn the_waits_double_from_the_first_up_to_a_minute_and_start_again_after_a_hold()
   assert_eq!(waits, [1, 2, 4, 8, 16, 32, 60, 60, 60]);
   backoff.reset();
   assert_eq!(backoff.next_wait(), Duration::from_secs(1));
+}
+
+#[test]
+fn a_talk_s_line_is_followed_where_it_is_heard_and_never_played_here() {
+  let mut line = summary();
+  line["talkAccount"] = json!(7);
+  line["askedBy"] = json!("agent-a");
+  let talk_line = TalkLine {
+    id: 41,
+    asked_by: Some("agent-a".to_owned()),
+    face: Showing::Face(FALLBACK.to_owned()),
+  };
+  assert_eq!(
+    event("briefing.ended", line.clone()),
+    Heard::Other,
+    "a done line of a talk is no briefing"
+  );
+  assert_eq!(event("briefing.sounding", line.clone()), Heard::Sounding(talk_line.clone()));
+  assert_eq!(event("briefing.sounding", summary()), Heard::Other, "a line of no talk");
+  let told = json!({ "briefing": line.clone(), "phase": "playing", "placeMs": -40, "placedAt": 2_400 });
+  assert_eq!(
+    event("briefing.heard", told),
+    Heard::Placed(Placed {
+      line: talk_line,
+      phase: Phase::Playing,
+      place_ms: -40.0,
+      placed_at: 2_400.0,
+    })
+  );
+  line["state"] = json!("stopped");
+  assert_eq!(event("briefing.ended", line), Heard::Withdrawn(41));
+}
+
+#[test]
+fn what_was_told_before_the_standing_talks_were_read_is_superseded() {
+  let told = |at: i64| json!({ "id": 1, "at": at, "data": {} }).to_string();
+  for kind in ["briefing.heard", "live-talk.opened", "live-talk.closed"] {
+    assert!(superseded(Some(kind), Some(&told(99)), 100.0), "{kind}");
+    assert!(!superseded(Some(kind), Some(&told(100)), 100.0), "{kind}");
+  }
+  assert!(
+    !superseded(Some("briefing.ended"), Some(&told(99)), 100.0),
+    "a briefing is judged by its own end"
+  );
 }

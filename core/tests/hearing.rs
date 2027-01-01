@@ -3,7 +3,7 @@
 //! same for the same samples, and written beside the WebAssembly build's test as its fixture.
 
 use bmo_face_core::clock::FPS;
-use bmo_face_core::hearing::{BAND_EDGES, BANDS, Heard, SILENCE_DB, hear, window_length};
+use bmo_face_core::hearing::{BAND_EDGES, BANDS, Heard, Hearing, SILENCE_DB, hear, window_length};
 use bmo_face_core::random::Random;
 use bmo_face_core::voice::sample_voice;
 use serde_json::{Value, json};
@@ -146,4 +146,25 @@ fn the_fixture_the_webassembly_build_is_held_to_is_what_this_build_hears() {
   assert_eq!(fixture["rate"], json!(FIXTURE_RATE));
   assert_eq!(fixture["samples"], json!(samples), "the sampled voice changed: write the fixture again");
   assert_eq!(fixture["heard"], json!(heard));
+}
+
+#[test]
+fn a_sound_heard_in_pieces_reads_as_one_heard_whole_and_no_frame_changes_once_answered() {
+  for rate in [RATE, 24_000] {
+    let mut samples = sample_voice(rate);
+    samples.extend(sine(440.0, 0.25, 0.3, rate));
+    let whole = hear(&samples, rate);
+    for size in [1_usize, 777, 2_002, 5_000] {
+      let mut hearing = Hearing::new(rate);
+      let mut heard = Vec::new();
+      for piece in samples.chunks(size) {
+        heard.extend(hearing.push(piece));
+        assert_eq!(heard[..], whole[..heard.len()], "rate {rate}, pieces of {size}");
+      }
+      // All but the frames whose windows reach past the sound stand before it ends.
+      assert!(heard.len() + 2 >= whole.len(), "{} of {}", heard.len(), whole.len());
+      heard.extend(hearing.finish());
+      assert_eq!(heard, whole, "rate {rate}, pieces of {size}");
+    }
+  }
 }

@@ -1,7 +1,8 @@
 //! What the speech engine's event stream says, read as a listener reads it (docs/face.md, 「What it hears」;
 //! bmo-app-sdk's `docs/slots.md`, 「receiver/speech」): the briefings a listener plays by
 //! itself, the rooms each is heard from, and the face each shows, the stops, the cursor a reconnecting stream resumes from, whether a
-//! briefing is still fresh, and how long to wait before trying again.
+//! briefing is still fresh, how long to wait before trying again, and what it says of live talks: which stand,
+//! their lines and where each line is heard.
 
 use std::time::Duration;
 
@@ -17,7 +18,8 @@ pub const ENGINE_SILENCE: Duration = Duration::from_secs(40);
 /// A briefing heard of later than this after it ended is not played.
 pub const FRESH_MS: f64 = 2.0 * 60_000.0;
 /// The kinds of the engine's events the displayer reads.
-pub const KINDS: &str = "briefing.ended,briefings.stopped";
+pub const KINDS: &str =
+  "briefing.ended,briefings.stopped,briefing.sounding,briefing.heard,live-talk.opened,live-talk.closed";
 /// The longest of the growing waits.
 const LAST_RETRY: Duration = Duration::from_secs(60);
 
@@ -77,6 +79,46 @@ impl Briefing {
   }
 }
 
+/// A line of a live talk: a briefing said in one, sounded by the talking device and never played here.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TalkLine {
+  pub id: i64,
+  pub asked_by: Option<String>,
+  pub face: Showing,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Phase {
+  Playing,
+  Paused,
+  Ended,
+}
+
+/// Where a talk's line is heard: at `placed_at`, on the engine's clock in milliseconds, `place_ms` of it was
+/// at the ear.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Placed {
+  pub line: TalkLine,
+  pub phase: Phase,
+  pub place_ms: f64,
+  pub placed_at: f64,
+}
+
+/// A live talk by its name and account, with the agents it is with.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Talk {
+  pub id: (String, Option<i64>),
+  pub agents: Vec<String>,
+}
+
+/// The talks standing and where their lines are heard, as of `at`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Standing {
+  pub at: f64,
+  pub talks: Vec<Talk>,
+  pub lines: Vec<Placed>,
+}
+
 /// What one event tells the displayer.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Heard {
@@ -88,6 +130,21 @@ pub enum Heard {
     chat_id: Option<i64>,
     at: f64,
   },
+  /// A talk's line has its first sound.
+  Sounding(TalkLine),
+  Placed(Placed),
+  /// A talk's line ended with no more of its sound to be had: failed or stopped.
+  Withdrawn(i64),
+  /// A talk stands, or its agents changed.
+  Opened(Talk),
+  Closed {
+    talk: Talk,
+    at: f64,
+  },
+  /// What stood as the stream opened.
+  Standing(Standing),
+  /// The stream the talks were heard on ended.
+  Lost,
   /// An event that names a briefing but cannot be read as one, and why.
   Refused(String),
   Other,
@@ -98,6 +155,11 @@ impl Heard {
   pub fn complaint(&self) -> Option<String> {
     match self {
       Heard::Briefing(Briefing {
+        id,
+        face: Showing::Unknown(word),
+        ..
+      })
+      | Heard::Sounding(TalkLine {
         id,
         face: Showing::Unknown(word),
         ..
@@ -127,8 +189,67 @@ fn face_named(emotion: &Value) -> Showing {
 fn plays_by_itself(briefing: &Value) -> Option<Played> {
   let played = Played::of(briefing["kind"].as_str()?)?;
 
-  (briefing["state"] == "done" && briefing["plays"] != false && !briefing["synthesisId"].is_null())
-    .then_some(played)
+  (briefing["state"] == "done"
+    && briefing["plays"] != false
+    && briefing["talkAccount"].is_null()
+    && !briefing["synthesisId"].is_null())
+  .then_some(played)
+}
+
+/// The briefing as a line of a talk, where it was said in one.
+fn talk_line(briefing: &Value) -> Option<TalkLine> {
+  briefing["talkAccount"].as_i64()?;
+
+  Some(TalkLine {
+    id: briefing["id"].as_i64()?,
+    asked_by: briefing["askedBy"].as_str().map(str::to_owned),
+    face: face_named(&briefing["emotion"]),
+  })
+}
+
+/// The data of a `briefing.heard`.
+fn placed(told: &Value) -> Option<Placed> {
+  let phase = match told["phase"].as_str()? {
+    "playing" => Phase::Playing,
+    "paused" => Phase::Paused,
+    "ended" => Phase::Ended,
+    _ => return None,
+  };
+
+  Some(Placed {
+    line: talk_line(&told["briefing"])?,
+    phase,
+    place_ms: told["placeMs"].as_f64()?,
+    placed_at: told["placedAt"].as_f64()?,
+  })
+}
+
+fn talk(told: &Value) -> Option<Talk> {
+  let agents = told["agents"].as_array()?;
+
+  Some(Talk {
+    id: (told["talk"].as_str()?.to_owned(), told["account"].as_i64()),
+    agents: agents.iter().filter_map(|agent| agent.as_str().map(str::to_owned)).collect(),
+  })
+}
+
+/// What `GET /live-talks` answers; none where it is not that.
+pub fn standing(answer: &Value) -> Option<Standing> {
+  Some(Standing {
+    at: answer["at"].as_f64()?,
+    talks: answer["talks"].as_array()?.iter().filter_map(talk).collect(),
+    lines: answer["lines"].as_array()?.iter().filter_map(placed).collect(),
+  })
+}
+
+/// Whether an event of talks or of where a line is heard was told before what stood at `since` was read, which
+/// already holds what it says.
+pub fn superseded(event: Option<&str>, data: Option<&str>, since: f64) -> bool {
+  matches!(event, Some("briefing.heard" | "live-talk.opened" | "live-talk.closed"))
+    && data
+      .and_then(|data| serde_json::from_str::<Value>(data).ok())
+      .and_then(|data| data["at"].as_f64())
+      .is_some_and(|at| at < since)
 }
 
 /// What an event of the engine's stream says, by its name and its data.
@@ -140,6 +261,16 @@ pub fn heard(event: Option<&str>, data: Option<&str>) -> Heard {
   let Some(at) = data["at"].as_f64() else { return Heard::Other };
   let member = &data["data"];
   match event.or(data["kind"].as_str()) {
+    Some("briefing.sounding") => talk_line(member).map_or(Heard::Other, Heard::Sounding),
+    Some("briefing.heard") => placed(member).map_or(Heard::Other, Heard::Placed),
+    Some("live-talk.opened") => talk(member).map_or(Heard::Other, Heard::Opened),
+    Some("live-talk.closed") => talk(member).map_or(Heard::Other, |talk| Heard::Closed { talk, at }),
+    Some("briefing.ended") if !member["talkAccount"].is_null() => {
+      match (member["state"].as_str(), member["id"].as_i64()) {
+        (Some("failed" | "stopped"), Some(id)) => Heard::Withdrawn(id),
+        _ => Heard::Other,
+      }
+    }
     Some("briefing.ended") => {
       match (plays_by_itself(member), member["id"].as_i64(), member["chatId"].as_i64()) {
         (Some(played), Some(id), Some(chat_id)) => match member["finishedAt"].as_f64() {

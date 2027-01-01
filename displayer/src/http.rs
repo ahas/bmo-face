@@ -1,6 +1,6 @@
 //! The displayer's calls over plain HTTP on the loopback, shared by the face server and the speech engine:
-//! a `GET` with or without a bearer token, its answer read whole, and an event stream read off an
-//! answer's body, held alive by any byte it carries. A call waits for its answer; nothing here cuts one
+//! a `GET` with or without a bearer token, its answer read whole or as it comes, and an event stream
+//! read off an answer's body, held alive by any byte it carries. A call waits for its answer; nothing here cuts one
 //! short.
 
 use std::fmt;
@@ -102,7 +102,8 @@ impl Service {
     }
   }
 
-  async fn get(
+  /// The answer to a `GET` that succeeded, its body still to be read.
+  pub async fn get(
     &self,
     path: &str,
     token: Option<&str>,

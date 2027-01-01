@@ -144,60 +144,133 @@ fn frame_start(frame: usize, rate: f64) -> usize {
   libm::round(frame as f64 * rate / FPS) as usize
 }
 
-/// Reads a sound, one channel of samples at `rate` per second, into one reading for each frame of the
-/// held clock it reaches into from its first sample, the last one partial.
-pub fn hear(samples: &[f32], rate: u32) -> Vec<Heard> {
-  let rate_f = f64::from(rate);
-  let frames = libm::ceil(samples.len() as f64 / rate_f * FPS) as usize;
-  let length = window_length(rate);
-  let window = hann(length);
-  let squares: f64 = window.iter().map(|weight| f64::from(*weight) * f64::from(*weight)).sum();
-  // Two transforms' powers are averaged; one side of the spectrum stands for both.
-  let scale = 2.0 / (length as f64 * squares);
-  let fft = Radix4::<f32>::new(length, FftDirection::Forward);
-  let mut scratch = vec![Complex::new(0.0, 0.0); fft.get_inplace_scratch_len()];
-  let mut buffer = vec![Complex::new(0.0, 0.0); length];
-  let bin = rate_f / length as f64;
-  // The bins between the first and the last band's edge, below the half the rate, each with its band.
-  let bins: Vec<(usize, usize)> = (1..=length / 2)
-    .filter_map(|index| {
-      let hertz = index as f64 * bin;
-      let band = BAND_EDGES.windows(2).position(|edges| edges[0] <= hertz && hertz < edges[1])?;
-      (hertz < rate_f / 2.0).then_some((index, band))
-    })
-    .collect();
-  let sample = |at: i64| usize::try_from(at).ok().and_then(|at| samples.get(at)).copied().unwrap_or(0.0);
-  let mut before = vec![0.0_f64; bins.len()];
-  let mut heard = Vec::with_capacity(frames);
+/// A sound heard as it comes, one channel of samples at a fixed rate: `push` answers the frames of the held
+/// clock that no later sample can change, and `finish` the rest once the sound is whole.
+pub struct Hearing {
+  rate: f64,
+  length: usize,
+  window: Vec<f32>,
+  scale: f64,
+  fft: Radix4<f32>,
+  /// The bins between the first and the last band's edge, below half the rate, each with its band.
+  bins: Vec<(usize, usize)>,
+  /// Each bin's magnitude in the frame before.
+  before: Vec<f64>,
+  /// The samples a frame still to be read can reach, the first of them at `from`.
+  samples: Vec<f32>,
+  from: usize,
+  /// The number of the next frame to answer.
+  next: usize,
+}
 
-  for frame in 0..frames {
-    let start = frame_start(frame, rate_f).min(samples.len());
-    let end = frame_start(frame + 1, rate_f).min(samples.len());
-    let own = &samples[start..end];
+impl Hearing {
+  pub fn new(rate: u32) -> Hearing {
+    let rate_f = f64::from(rate);
+    let length = window_length(rate);
+    let window = hann(length);
+    let squares: f64 = window.iter().map(|weight| f64::from(*weight) * f64::from(*weight)).sum();
+    let bin = rate_f / length as f64;
+    let bins: Vec<(usize, usize)> = (1..=length / 2)
+      .filter_map(|index| {
+        let hertz = index as f64 * bin;
+        let band = BAND_EDGES.windows(2).position(|edges| edges[0] <= hertz && hertz < edges[1])?;
+        (hertz < rate_f / 2.0).then_some((index, band))
+      })
+      .collect();
+    Hearing {
+      rate: rate_f,
+      length,
+      window,
+      // Two transforms' powers are averaged; one side of the spectrum stands for both.
+      scale: 2.0 / (length as f64 * squares),
+      fft: Radix4::new(length, FftDirection::Forward),
+      before: vec![0.0; bins.len()],
+      bins,
+      samples: Vec::new(),
+      from: 0,
+      next: 0,
+    }
+  }
+
+  /// The samples that follow those taken, and the frames now heard whole.
+  pub fn push(&mut self, samples: &[f32]) -> Vec<Heard> {
+    self.samples.extend_from_slice(samples);
+    let taken = self.from + self.samples.len();
+    let mut heard = Vec::new();
+    while self.reach(self.next) <= taken {
+      heard.push(self.read(self.next, taken));
+      self.next += 1;
+    }
+    self.forget();
+    heard
+  }
+
+  /// The frames the sound reaches into that stand unanswered, the last one partial.
+  pub fn finish(mut self) -> Vec<Heard> {
+    let taken = self.from + self.samples.len();
+    let frames = libm::ceil(taken as f64 / self.rate * FPS) as usize;
+    (self.next..frames).map(|frame| self.read(frame, taken)).collect()
+  }
+
+  /// The centre of a frame's window a quarter or three quarters of the way through it.
+  fn centre(start: usize, end: usize, quarter: f64) -> usize {
+    start + libm::round((end - start) as f64 * quarter / 4.0) as usize
+  }
+
+  /// How many samples from the sound's first a frame's reading takes in: its own and its later window's.
+  fn reach(&self, frame: usize) -> usize {
+    let (start, end) = (frame_start(frame, self.rate), frame_start(frame + 1, self.rate));
+    end.max(Self::centre(start, end, 3.0) + self.length / 2)
+  }
+
+  /// Lets go of the samples before what the next frame reaches back to.
+  fn forget(&mut self) {
+    let back = frame_start(self.next, self.rate).saturating_sub(self.length / 2 + 1);
+    let past = back.saturating_sub(self.from).min(self.samples.len());
+    self.samples.drain(..past);
+    self.from += past;
+  }
+
+  /// One frame's reading, of a sound `taken` samples long so far; the frames are read in order.
+  fn read(&mut self, frame: usize, taken: usize) -> Heard {
+    let start = frame_start(frame, self.rate).min(taken);
+    let end = frame_start(frame + 1, self.rate).min(taken);
+    let (samples, from) = (&self.samples, self.from);
+    let sample = |at: i64| {
+      usize::try_from(at - from as i64)
+        .ok()
+        .and_then(|at| samples.get(at))
+        .copied()
+        .unwrap_or(0.0)
+    };
+    let own = &samples[start - from..end - from];
     let sum: f64 = own.iter().map(|value| f64::from(*value) * f64::from(*value)).sum();
     let level = if own.is_empty() { SILENCE_DB } else { decibels(sum / own.len() as f64) };
-    let crossings =
-      (start.max(1)..end).filter(|at| (samples[at - 1] < 0.0) != (samples[*at] < 0.0)).count();
-    let crossings = if own.is_empty() { 0.0 } else { crossings as f64 * rate_f / own.len() as f64 };
+    let crossings = (start.max(1)..end)
+      .filter(|at| (sample(*at as i64 - 1) < 0.0) != (sample(*at as i64) < 0.0))
+      .count();
+    let crossings = if own.is_empty() { 0.0 } else { crossings as f64 * self.rate / own.len() as f64 };
 
-    let mut powers = vec![0.0_f64; length / 2 + 1];
+    let mut powers = vec![0.0_f64; self.length / 2 + 1];
+    let mut scratch = vec![Complex::new(0.0, 0.0); self.fft.get_inplace_scratch_len()];
+    let mut buffer = vec![Complex::new(0.0, 0.0); self.length];
     for quarter in [1.0, 3.0] {
-      let centre = start as f64 + libm::round((end - start) as f64 * quarter / 4.0);
-      let from = centre as i64 - (length / 2) as i64;
+      let first = Self::centre(start, end, quarter) as i64 - (self.length / 2) as i64;
       for (at, slot) in buffer.iter_mut().enumerate() {
-        *slot = Complex::new(sample(from + at as i64) * window[at], 0.0);
+        *slot = Complex::new(sample(first + at as i64) * self.window[at], 0.0);
       }
-      fft.process_with_scratch(&mut buffer, &mut scratch);
+      self.fft.process_with_scratch(&mut buffer, &mut scratch);
       for (power, value) in powers.iter_mut().zip(&buffer) {
         *power += f64::from(value.norm_sqr()) / 2.0;
       }
     }
 
+    let bin = self.rate / self.length as f64;
     let mut bands = [0.0_f64; BANDS];
     let (mut weighed, mut total, mut low, mut high) = (0.0, 0.0, 0.0, 0.0);
     let (mut rise, mut magnitude) = (0.0, 0.0);
-    for ((index, band), last) in bins.iter().zip(before.iter_mut()) {
-      let power = powers[*index] * scale;
+    for ((index, band), last) in self.bins.iter().zip(self.before.iter_mut()) {
+      let power = powers[*index] * self.scale;
       let hertz = *index as f64 * bin;
       bands[*band] += power;
       weighed += hertz * power;
@@ -213,13 +286,21 @@ pub fn hear(samples: &[f32], rate: u32) -> Vec<Heard> {
       *last = now;
     }
 
-    heard.push(Heard {
+    Heard {
       level,
       bands: bands.map(decibels),
       centroid: if total > 0.0 && level > SILENCE_DB { weighed / total } else { 0.0 },
       flux: if magnitude > 0.0 { (rise / magnitude).min(1.0) } else { 0.0 },
       voiced: level > VOICED_FLOOR && low > high && crossings < VOICED_CROSSINGS,
-    });
+    }
   }
+}
+
+/// Reads a sound, one channel of samples at `rate` per second, into one reading for each frame of the
+/// held clock it reaches into from its first sample, the last one partial.
+pub fn hear(samples: &[f32], rate: u32) -> Vec<Heard> {
+  let mut hearing = Hearing::new(rate);
+  let mut heard = hearing.push(samples);
+  heard.extend(hearing.finish());
   heard
 }

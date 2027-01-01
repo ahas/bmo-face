@@ -184,9 +184,6 @@ impl Scene {
   /// A sound to speak, first heard at `start`, with the face it shows and the faces it moves to at
   /// frames of the sound.
   pub fn speak(&mut self, speech: &Speech, face: &str, faces: Vec<(i64, String)>, start: i64) {
-    let tuning = &self.document.talk.tuning;
-    let poses = talk::plan(speech, tuning);
-    let end = start + speech.heard.len() as i64;
     if let Some(earlier) = self.speaking.take() {
       let ended = start.min(earlier.end);
       self.spoke = Some(Spoke {
@@ -195,14 +192,26 @@ impl Scene {
         last: earlier.last_at(ended - 1),
       });
     }
-    self.speaking = Some(Speaking {
+    self.speaking = Some(self.planned(speech, face, faces, start));
+  }
+
+  /// A sound sounded elsewhere, as much of it as has been heard, its first frame at the ear at `start`. Told
+  /// again as the sound grows, its place is corrected or it goes on after a stop; unlike `speak`, what it
+  /// takes the place of is not kept as the briefing just spoken.
+  pub fn follow(&mut self, speech: &Speech, face: &str, start: i64) {
+    self.speaking = Some(self.planned(speech, face, Vec::new(), start));
+  }
+
+  fn planned(&self, speech: &Speech, face: &str, faces: Vec<(i64, String)>, start: i64) -> Speaking {
+    let tuning = &self.document.talk.tuning;
+    Speaking {
       start,
-      end,
+      end: start + speech.heard.len() as i64,
       face: face.to_owned(),
       faces,
-      poses,
+      poses: talk::plan(speech, tuning),
       on_twos: tuning.on_twos,
-    });
+    }
   }
 
   /// The sound stopped at a frame, before it ran out.
