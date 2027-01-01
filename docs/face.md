@@ -909,8 +909,8 @@ flowchart TD
 - **A talk's line is never played here:** the talking device sounds it, and the panel's mouth moves with
   what is heard there. The face's talks are those whose `agents` name its agent, its lines those its agent
   asked for; where the setting names no agent, every talk and line.
-- **The sound is heard as it is made,** fetched at `briefing.sounding`, or at `briefing.heard` where that was
-  missed: Ogg Opus, or the WAV a line being made may be, decoded as its bytes come and handed to the core's
+- **The sound is heard as it is made,** fetched at `briefing.sounding` while a talk of the face's stands, or at
+  `briefing.heard` otherwise: Ogg Opus, or the WAV a line being made may be, decoded as its bytes come and handed to the core's
   hearing. A read cut off or not there yet is asked again from the start, at most a second apart, until the
   line is `failed` or `stopped` or is let go.
 - **The mouth follows where it is heard.** `playing` places the line's first frame on the held clock by
@@ -920,7 +920,8 @@ flowchart TD
 - **A talk comes first.** While one of the face's stands, or a line of one plays, the briefing speaking
   stops, those waiting go, and every other passes unplayed, as does one that ended within five seconds of
   the last talk closing. `briefings.stopped` leaves a followed line to the talking device.
-- **A stream that ends rests the mouth,** and what stands is read again as it opens.
+- **A stream that ends rests the mouth,** and what stands is read again as it opens; a stream whose
+  `GET /live-talks` fails is opened again.
 
 ### The gaze socket
 

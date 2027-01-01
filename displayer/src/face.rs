@@ -163,8 +163,15 @@ impl Face {
     }
   }
 
+  /// A talk's line has its first sound, wanted ahead where one of the face's talks stands.
+  pub fn sounding(&mut self, line: TalkLine) {
+    if !self.talks.is_empty() {
+      self.line(line);
+    }
+  }
+
   /// A line of a talk, whose sound is wanted where it is the face's own.
-  pub fn line(&mut self, line: TalkLine) {
+  fn line(&mut self, line: TalkLine) {
     if self.own(line.asked_by.as_deref()) {
       self.lines.entry(line.id).or_insert(Line {
         face: line.face,

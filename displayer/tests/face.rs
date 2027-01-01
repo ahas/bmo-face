@@ -289,7 +289,7 @@ fn differ(one: &mut Face, other: &mut Face, from: Instant, frames: u32) -> bool 
 fn a_talk_s_line_moves_the_mouth_only_while_it_is_heard() {
   let origin = Instant::now();
   let (mut face, mut quiet) = talking(origin);
-  face.line(line(10, AGENT));
+  face.sounding(line(10, AGENT));
   face.line_heard(10, 0, voice(480), origin);
   assert_eq!(face.wanted(), [10]);
   assert!(!differ(&mut face, &mut quiet, origin, 20), "nothing says it is heard");
@@ -330,7 +330,7 @@ fn another_agent_s_talk_and_lines_leave_the_face_alone() {
   let origin = Instant::now();
   let mut face = Face::new(1, origin, Some(AGENT.to_owned()));
   face.talk_opened(talk("agent-b"), NOW, origin);
-  face.line(line(10, "agent-b"));
+  face.sounding(line(10, "agent-b"));
   face.placed(placed(10, "agent-b", Phase::Playing), NOW, origin);
   assert!(face.wanted().is_empty());
   assert!(
@@ -365,7 +365,7 @@ fn a_talk_comes_first_and_what_came_during_it_is_never_played() {
 fn a_withdrawn_line_never_heard_is_forgotten_and_a_lost_stream_stills_the_mouth() {
   let origin = Instant::now();
   let (mut face, mut quiet) = talking(origin);
-  face.line(line(10, AGENT));
+  face.sounding(line(10, AGENT));
   face.withdrawn(10);
   assert!(face.wanted().is_empty());
 

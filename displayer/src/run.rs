@@ -125,21 +125,13 @@ async fn saves(server: FaceServer, mut backoff: Backoff, tell: UnboundedSender<E
   }
 }
 
-/// What stands of the live talks, read once the stream is open so nothing between is missed; nothing stands
-/// where it cannot be read.
-async fn talks_standing(engine: &SpeechEngine) -> Standing {
+/// What stands of the live talks, read once the stream is open so nothing between is missed.
+async fn talks_standing(engine: &SpeechEngine) -> Result<Standing, String> {
   let read = match engine.live_talks().await {
     Ok(answer) => standing(&answer).ok_or_else(|| "the answer does not read".to_owned()),
     Err(fault) => Err(fault.to_string()),
   };
-  read.unwrap_or_else(|fault| {
-    say(&format!("the live talks: {fault}"));
-    Standing {
-      at: f64::NEG_INFINITY,
-      talks: Vec::new(),
-      lines: Vec::new(),
-    }
-  })
+  read.map_err(|fault| format!("the live talks: {fault}"))
 }
 
 /// The speech engine's event stream, resumed from its cursor: the summaries of the rooms the settings name, or
@@ -168,32 +160,35 @@ async fn listen(
           at = Some(engine.address.clone());
         }
         match engine.events(&cursor.query()).await {
-          Ok(mut events) => {
-            told = None;
-            backoff.reset();
-            let standing = talks_standing(&engine).await;
-            let since = standing.at;
-            heard_from.send_replace(Some(engine));
-            let _ = tell.send(Event::Heard(Heard::Standing(standing)));
-            while let Some(event) = events.next_within(ENGINE_SILENCE).await {
-              cursor.on_id(event.id.as_deref());
-              if superseded(event.event.as_deref(), event.data.as_deref(), since) {
-                continue;
+          // The stream is taken only with what stands read beside it; else it is opened again.
+          Ok(mut events) => match talks_standing(&engine).await {
+            Err(fault) => Some(fault),
+            Ok(standing) => {
+              told = None;
+              backoff.reset();
+              let since = standing.at;
+              heard_from.send_replace(Some(engine));
+              let _ = tell.send(Event::Heard(Heard::Standing(standing)));
+              while let Some(event) = events.next_within(ENGINE_SILENCE).await {
+                cursor.on_id(event.id.as_deref());
+                if superseded(event.event.as_deref(), event.data.as_deref(), since) {
+                  continue;
+                }
+                let news = heard(event.event.as_deref(), event.data.as_deref());
+                if let Some(line) = news.complaint() {
+                  say(&line);
+                }
+                if let Heard::Briefing(briefing) = &news
+                  && !briefing.heard_from(&rooms)
+                {
+                  continue;
+                }
+                let _ = tell.send(Event::Heard(news));
               }
-              let news = heard(event.event.as_deref(), event.data.as_deref());
-              if let Some(line) = news.complaint() {
-                say(&line);
-              }
-              if let Heard::Briefing(briefing) = &news
-                && !briefing.heard_from(&rooms)
-              {
-                continue;
-              }
-              let _ = tell.send(Event::Heard(news));
+              let _ = tell.send(Event::Heard(Heard::Lost));
+              None
             }
-            let _ = tell.send(Event::Heard(Heard::Lost));
-            None
-          }
+          },
           Err(Unasked::Fault(Fault::Status(hyper::StatusCode::GONE))) => {
             say(
               "the speech engine keeps the events past the cursor no longer; reading on from the live ones",
@@ -285,7 +280,7 @@ fn news(face: &mut Face, heard: Heard, now: Instant) -> (Option<u64>, Duration) 
   match heard {
     Heard::Briefing(briefing) => return (face.briefing(briefing, epoch_ms()), Duration::ZERO),
     Heard::Stopped { chat_id, at } => return (face.silence(chat_id, at, epoch_ms(), now), BREATH),
-    Heard::Sounding(line) => face.line(line),
+    Heard::Sounding(line) => face.sounding(line),
     Heard::Placed(placed) => face.placed(placed, epoch_ms(), now),
     Heard::Withdrawn(id) => face.withdrawn(id),
     Heard::Opened(talk) => face.talk_opened(talk, epoch_ms(), now),

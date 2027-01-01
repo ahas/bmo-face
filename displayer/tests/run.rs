@@ -64,6 +64,8 @@ struct StandIn {
   talks: Arc<Mutex<Value>>,
   /// Whether the next sound asked breaks off halfway.
   breaks: Arc<AtomicBool>,
+  /// Whether the next `GET /live-talks` fails.
+  talks_fail: Arc<AtomicBool>,
 }
 
 impl StandIn {
@@ -170,6 +172,9 @@ async fn answer(State(stand_in): State<StandIn>, request: Request) -> Response {
       ([("content-type", "audio/ogg")], body).into_response()
     }
     "/engine/live-talks" => {
+      if stand_in.talks_fail.swap(false, Ordering::Relaxed) {
+        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+      }
       let talks = stand_in.talks.lock().expect("the talks").clone();
       axum::Json(json!({ "at": epoch_ms(), "talks": talks, "lines": [] })).into_response()
     }
@@ -248,6 +253,7 @@ impl Bench {
       takes_key: Arc::new(AtomicBool::new(setup.takes_key)),
       talks: Arc::new(Mutex::new(json!([]))),
       breaks: Arc::new(AtomicBool::new(false)),
+      talks_fail: Arc::new(AtomicBool::new(false)),
     };
     let app = Router::new().fallback(answer).with_state(stand_in.clone());
     let server = tokio::spawn(async move {
@@ -553,4 +559,30 @@ async fn a_talk_s_line_is_fetched_and_moves_the_mouth_only_once_it_is_heard() {
   bench.hear(6, "briefing.heard", heard("ended"));
   assert!(bench.sound_asked(21).is_empty());
   assert_eq!(bench.sound_asked(20).len(), 2);
+}
+
+#[tokio::test]
+async fn a_talk_standing_as_the_stream_opens_again_stays_first_though_one_read_fails() {
+  let bench = Bench::start(Setup {
+    agent: Some("agent-a"),
+    ..HEARING
+  })
+  .await;
+  bench.stream_opened().await;
+  until("the standing talks read", || !bench.asked("/engine/live-talks").is_empty()).await;
+  *bench.stand_in.talks.lock().expect("the talks") =
+    json!([{ "talk": "talk-1", "account": 7, "agents": ["agent-a"] }]);
+  bench.cut();
+  until("the talks read again", || bench.asked("/engine/live-talks").len() >= 2).await;
+
+  bench.stand_in.talks_fail.store(true, Ordering::Relaxed);
+  bench.stream_opened().await;
+  bench.cut();
+  until("read once more after the failure", || bench.asked("/engine/live-talks").len() >= 4).await;
+  bench.stream_opened().await;
+  bench.hear(1, "briefing.ended", summary(30, 3, epoch_ms()));
+  // A talk's line told after it shows the briefing has been taken.
+  bench.hear(2, "briefing.sounding", talk_line(31));
+  until("the talk's line fetched", || !bench.sound_asked(31).is_empty()).await;
+  assert!(bench.sound_asked(30).is_empty());
 }
