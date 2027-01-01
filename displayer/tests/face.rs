@@ -381,3 +381,17 @@ fn a_withdrawn_line_never_heard_is_forgotten_and_a_lost_stream_stills_the_mouth(
   let rest = face.drawing(lost + frame() * 4);
   assert_eq!(face.drawing(lost + frame() * 12), rest);
 }
+
+#[test]
+fn a_paused_line_ending_leaves_the_briefing_speaking_past_it_alone() {
+  let origin = Instant::now();
+  let mut face = Face::new(1, origin, Some(AGENT.to_owned()));
+  let mut quiet = Face::new(1, origin, Some(AGENT.to_owned()));
+  face.placed(placed(10, AGENT, Phase::Playing), NOW, origin);
+  face.placed(placed(10, AGENT, Phase::Paused), NOW, origin);
+  let at = origin + Duration::from_secs(1);
+  let id = face.briefing(asked(11, EMOTIONS[1], Some(AGENT)), NOW).expect("no talk stands");
+  face.speak(id, voice(480), 0.0, at).expect("still the one to speak");
+  face.placed(placed(10, AGENT, Phase::Ended), NOW, at + frame() * 5);
+  assert!(differ(&mut face, &mut quiet, at + frame() * 100, 20), "the briefing speaks on");
+}

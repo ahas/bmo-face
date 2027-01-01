@@ -291,8 +291,11 @@ impl Face {
     self.lines.remove(&id);
     if self.followed == Some(id) {
       self.followed = None;
-      let frame = self.clock.frame(at);
-      self.scene.stop(frame);
+      // A briefing speaking past a paused line holds the scene.
+      if self.speaking.is_none() {
+        let frame = self.clock.frame(at);
+        self.scene.stop(frame);
+      }
     }
   }
 
